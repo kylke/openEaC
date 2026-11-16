@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# Run a command inside the easyxmen-sim development container, with the repo mounted.
+#   tools/dev                       interactive shell
+#   tools/dev <cmd> [args...]       run one command, e.g. tools/dev ctest --preset os-smoke
+# The image is (re)built automatically when tools/container/Containerfile changes.
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+containerfile="${repo_root}/tools/container/Containerfile"
+engine="${CONTAINER_ENGINE:-podman}"
+
+# Tag the image with a hash of its definition so edits trigger a rebuild.
+tag="$(sha256sum "${containerfile}" | cut -c1-12)"
+image="localhost/easyxmen-sim-dev:${tag}"
+
+if ! "${engine}" image exists "${image}" 2>/dev/null; then
+    echo "tools/dev: building ${image}" >&2
+    "${engine}" build -t "${image}" -f "${containerfile}" "${repo_root}/tools/container" >&2
+fi
+
+tty_flags=()
+if [ -t 0 ] && [ -t 1 ]; then
+    tty_flags=(-it)
+fi
+
+if [ "$#" -eq 0 ]; then
+    set -- bash
+fi
+
+exec "${engine}" run --rm "${tty_flags[@]}" \
+    --userns=keep-id \
+    --security-opt label=disable \
+    -v "${repo_root}:/work" \
+    -w /work \
+    "${image}" "$@"

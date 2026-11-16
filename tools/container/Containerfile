@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Development image for easyxmen-sim: QEMU + Arm bare-metal toolchain + CMake/Ninja.
+# Build and use it through tools/dev; do not install these tools on the host.
+
+FROM registry.fedoraproject.org/fedora:44
+
+RUN dnf install -y --setopt=install_weak_deps=False \
+        qemu-system-arm-core \
+        cmake \
+        ninja-build \
+        make \
+        git \
+        python3 \
+        clang-tools-extra \
+        xz \
+        ncurses-libs \
+    && dnf clean all
+
+# Arm GNU toolchain, repackaged by the xPack project (the official Arm CDN refuses
+# non-browser downloads). Pinned by version and SHA-256.
+ARG XPACK_GCC_VERSION=15.2.1-1.1
+ARG XPACK_GCC_SHA256=da6a49ad4003944b823c6c93702a8787c922ab34bd7e918ec0eaf6933a9b1ff6
+RUN set -eu; \
+    archive="xpack-arm-none-eabi-gcc-${XPACK_GCC_VERSION}-linux-x64.tar.gz"; \
+    curl -fsSL -o "/tmp/${archive}" \
+        "https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v${XPACK_GCC_VERSION}/${archive}"; \
+    echo "${XPACK_GCC_SHA256}  /tmp/${archive}" | sha256sum -c -; \
+    mkdir -p /opt/arm-none-eabi-gcc; \
+    tar -xzf "/tmp/${archive}" -C /opt/arm-none-eabi-gcc --strip-components=1; \
+    rm "/tmp/${archive}"
+
+ENV PATH=/opt/arm-none-eabi-gcc/bin:${PATH}
+
+WORKDIR /work

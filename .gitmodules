@@ -1,0 +1,6 @@
+[submodule "XMen"]
+	path = XMen
+	url = https://atomgit.com/easyxmen/XMen.git
+[submodule "docs"]
+	path = docs
+	url = https://atomgit.com/easyxmen/docs.git
