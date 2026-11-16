@@ -1,0 +1,50 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "mps2-an386",
+      "displayName": "QEMU mps2-an386 (Cortex-M4)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/mps2-an386",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/arm-none-eabi.cmake",
+      "cacheVariables": {
+        "EXS_TARGET": "mps2-an386",
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "mps2-an386", "configurePreset": "mps2-an386" }
+  ],
+  "testPresets": [
+    {
+      "name": "mps2-an386",
+      "configurePreset": "mps2-an386",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "os-smoke",
+      "inherits": "mps2-an386",
+      "filter": { "include": { "name": "^os-smoke$" } }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "mps2-an386",
+      "steps": [
+        { "type": "configure", "name": "mps2-an386" },
+        { "type": "build", "name": "mps2-an386" },
+        { "type": "test", "name": "mps2-an386" }
+      ]
+    },
+    {
+      "name": "os-smoke",
+      "steps": [
+        { "type": "configure", "name": "mps2-an386" },
+        { "type": "build", "name": "mps2-an386" },
+        { "type": "test", "name": "os-smoke" }
+      ]
+    }
+  ]
+}
