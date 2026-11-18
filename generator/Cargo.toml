@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "exs-config"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Config Generator: turns a Starlark Config Source into an EasyXMen Config"
+publish = false
+
+[dependencies]
+anyhow = "1"
+minijinja = "2"
+serde = { version = "1", features = ["derive"] }
+starlark = "0.14"
