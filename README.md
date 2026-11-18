@@ -5,7 +5,8 @@ board (QEMU), on a normal Linux laptop.
 
 ## Quick start
 
-Needs `git` and `podman` (or `CONTAINER_ENGINE=docker`). Everything else runs in a container.
+Needs `git` and rootless `podman`. Everything else runs in a container.
+On Windows, use WSL: install podman inside the WSL distribution and run `tools/dev` from a WSL shell.
 
 ```
 git clone --recurse-submodules <this repo>
@@ -27,7 +28,7 @@ Expected end of output: `100% tests passed`.
 | `libs/scenario/` | On-target checks and pass/fail exit |
 | `cmake/`, `CMakePresets.json` | Build |
 | `tools/` | Dev container and wrapper |
-| `overrides/` | Shadowed Upstream files (none) |
+| `overrides/` | Shadowed Upstream files |
 | `GLOSSARY.md`, `adr/` | Vocabulary and decisions |
 
 ## License

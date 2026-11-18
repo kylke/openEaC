@@ -1,10 +1,8 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this is
 
-easyxmen-sim builds the EasyXMen AUTOSAR OS for emulated hardware (QEMU) so it runs and is tested on a laptop. Vocabulary lives in `GLOSSARY.md` (Upstream, Target, Application, Scenario, Config, Config Contract, Stub Config, MCU Layer, Integration Glue); decisions in `adr/`.
+easyxmen-sim builds the EasyXMen AUTOSAR OS for emulated hardware (QEMU) so it runs and is tested on a laptop. Vocabulary lives in `GLOSSARY.md`; decisions in `adr/`.
 
 `XMen/` and `docs/` are **Upstream**: read-only git submodules (`adr/0001`). Every change lands in this project's own tree; when an Upstream file truly blocks you, shadow it under `overrides/` and record it in `overrides/README.md`.
 
@@ -28,10 +26,10 @@ A Scenario passes when QEMU exits 0 (semihosting exit from `Scenario_Finish()`);
 
 A build directory is one **Target**; every directory under `apps/` is an **Application** built for it.
 
-- `targets/<target>/target.cmake` defines what an Application needs from the board: `exs::target_os` (Upstream Port include dirs + `EXS_OS_SOURCES`/`EXS_OS_OWN_SOURCES` properties listing Port and MCU Layer sources), `exs::target_runtime` (startup, linker script, `Target.h`: console + exit) and `EXS_TARGET_EMULATOR`. CPU flags are set there with `add_compile_options`.
+- `targets/<target>/target.cmake` defines what an Application needs from the board: `exs::target_os` (Upstream Port + MCU Layer), `exs::target_runtime` (startup, linker script, `Target.h`: console + exit) and `EXS_TARGET_EMULATOR`. CPU flags are set there with `add_compile_options`.
 - `cmake/upstream/XMen.cmake`: `xmen_add_os()` compiles the Upstream kernel, Port, MCU Layer and the Application's Config into **one OS library per Application**, because the Config is compiled into the kernel.
 - `cmake/Exs.cmake`: `exs_add_application()` wires an Application: Config dir, OS library, ELF, `run-<name>`, `<name>-debug`, and a ctest when `SCENARIO` is given. Warning policy lives here: project code `-Werror`, Upstream warnings shown only.
-- `apps/<name>/config/` is the Application's Config, laid out as the future Config Generator's output (`adr/0002`) and replaced as a whole. `integration/include/` holds the Integration Glue; `libs/scenario/` the on-target check helpers.
+- `apps/<name>/config/` is the Application's Config, laid out as the Config Generator's output (`adr/0002`) and replaced as a whole. The Config Generator (Rust, reading a Starlark Config Source, `adr/0003`) is not built yet: today every Config is a hand-written Stub Config. `integration/include/` holds the Integration Glue; `libs/scenario/` the on-target check helpers.
 
 ## Config Contract gotchas
 

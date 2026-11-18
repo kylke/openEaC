@@ -32,21 +32,47 @@ _Avoid_: test case, test app
 
 ## Configuration
 
+**Config Source**:
+The project-owned, human-written description of one Application's objects (tasks, Signals, Frames, DIDs…), in domain terms rather than per-module AUTOSAR parameters; the input from which its Config is produced.
+_Avoid_: config model, config code, ARXML, ECUC
+
+**Target Description**:
+The facts a Target contributes to every Config built for it (cores, timer frequency, interrupt sources, controllers), so a Config Source names them instead of hard-coding them.
+_Avoid_: board config, BSP config
+
+**Config Generator**:
+The project-owned tool that turns a Config Source into a Config; it reads no ARXML.
+_Avoid_: configurator (that word refers to iSoft's ORIENTAIS tool), AUTOSAR generator
+
 **Config**:
-The set of files that describe one Application's OS (and later BSW) objects: tasks, counters, alarms, events, resources and feature switches.
-_Avoid_: cfg, generated files, settings
+The C files that describe one Application's OS and BSW objects to the Upstream code it is compiled with.
+_Avoid_: cfg, settings
 
 **Config Contract**:
-The file names, symbols and semantics that a Config must provide for the Upstream code to build and behave correctly; the interface a future Config Generator must honour.
+The file names, symbols and semantics that a Config must provide for the Upstream code to build and behave correctly; the interface the Config Generator must honour.
 _Avoid_: config API, config format
 
 **Stub Config**:
-A hand-written Config that honours the Config Contract, standing in until the Config Generator exists.
+A hand-written Config that honours the Config Contract, used where the Config Generator does not yet produce one.
 _Avoid_: fake config, dummy config
 
-**Config Generator**:
-The future project-owned tool that produces a Config from a model description (e.g. ARXML).
-_Avoid_: configurator (that word refers to iSoft's ORIENTAIS tool)
+## Network
+
+**Network Description**:
+The shared description of the buses, Frames, Signals and ECUs of a vehicle network, including which ECU transmits each Frame; every Application's Config Source loads it for its communication part.
+_Avoid_: DBC, communication matrix, network config
+
+**ECU**:
+A node of the Network Description; an Application implements at most one ECU, and several Applications may implement the same ECU.
+_Avoid_: node, controller, Application (when the network role is meant)
+
+**Frame**:
+A message on a bus, with its identifier, length and transmitting ECU, carrying Signals.
+_Avoid_: PDU, I-PDU, L-PDU, message
+
+**Signal**:
+A named value packed at a fixed position in a Frame, read or written by an Application.
+_Avoid_: ComSignal, ISignal
 
 ## Integration
 
