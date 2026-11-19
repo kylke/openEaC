@@ -18,9 +18,15 @@ add_library(exs_integration INTERFACE)
 add_library(exs::integration ALIAS exs_integration)
 target_include_directories(exs_integration INTERFACE "${PROJECT_SOURCE_DIR}/integration/include")
 
+# Config Generator (generator/, adr/0003), run through cargo so it is rebuilt when changed.
+set(EXS_CONFIG_GENERATOR cargo run --quiet --manifest-path "${PROJECT_SOURCE_DIR}/generator/Cargo.toml" --)
+
 # exs_add_application(<name>
 #     SOURCES <src...>        Application code (strict warnings)
 #     CONFIG_DIR <dir>        Config directory: headers + sources, replaceable as a whole
+#     [CONFIG_SOURCE <file>]  Config Source the Config is generated from; adds
+#                             config-<name> (regenerate CONFIG_DIR) and the
+#                             config-<name>-up-to-date test
 #     [LIBRARIES <lib...>]    extra libraries (e.g. exs::scenario)
 #     [SCENARIO]              register the Application as a ctest Scenario
 #     [TIMEOUT <seconds>]     Scenario timeout (default 10)
@@ -29,7 +35,7 @@ target_include_directories(exs_integration INTERFACE "${PROJECT_SOURCE_DIR}/inte
 #   run-<name>    run it in the emulator (console on the terminal)
 #   <name>-debug  script next to the ELF: start the emulator paused and attach gdb
 function(exs_add_application name)
-    cmake_parse_arguments(ARG "SCENARIO" "CONFIG_DIR;TIMEOUT" "SOURCES;LIBRARIES" ${ARGN})
+    cmake_parse_arguments(ARG "SCENARIO" "CONFIG_DIR;CONFIG_SOURCE;TIMEOUT" "SOURCES;LIBRARIES" ${ARGN})
     if(NOT ARG_CONFIG_DIR)
         message(FATAL_ERROR "exs_add_application(${name}): CONFIG_DIR is required")
     endif()
@@ -37,6 +43,22 @@ function(exs_add_application name)
         set(ARG_TIMEOUT 10)
     endif()
     cmake_path(ABSOLUTE_PATH ARG_CONFIG_DIR BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+    # Generated Config: committed, regenerated on request, checked by a test.
+    if(ARG_CONFIG_SOURCE)
+        cmake_path(ABSOLUTE_PATH ARG_CONFIG_SOURCE BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+        set(generate ${EXS_CONFIG_GENERATOR} --target "${EXS_TARGET_DESCRIPTION}")
+        add_custom_target(config-${name}
+            COMMAND ${generate} "${ARG_CONFIG_SOURCE}" "${ARG_CONFIG_DIR}"
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+            USES_TERMINAL
+            COMMENT "Generating the ${name} Config from ${ARG_CONFIG_SOURCE}")
+        add_test(NAME config-${name}-up-to-date
+            COMMAND ${generate} --check "${ARG_CONFIG_SOURCE}" "${ARG_CONFIG_DIR}"
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+        # The first run builds the Config Generator.
+        set_tests_properties(config-${name}-up-to-date PROPERTIES TIMEOUT 900 LABELS "config")
+    endif()
 
     # Config: headers through an interface library, sources compiled into the OS.
     add_library(${name}_config INTERFACE)

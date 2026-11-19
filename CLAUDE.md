@@ -17,10 +17,12 @@ tools/dev cmake --build --preset mps2-an386      # build only
 tools/dev ctest --preset os-smoke                # one Scenario (after a build)
 tools/dev cmake --build --preset mps2-an386 --target run-os-smoke   # run, console on terminal
 tools/dev build/mps2-an386/apps/os-smoke/os-smoke-debug             # QEMU paused + gdb attached
+tools/dev cmake --build --preset mps2-an386 --target config-os-smoke   # regenerate apps/os-smoke/config/ from config.star
+tools/dev cargo test --manifest-path generator/Cargo.toml              # Config Generator unit tests
 tools/dev                                        # shell in the container
 ```
 
-A Scenario passes when QEMU exits 0 (semihosting exit from `Scenario_Finish()`); ctest times out hangs after 10 s.
+A Scenario passes when QEMU exits 0 (semihosting exit from `Scenario_Finish()`); ctest times out hangs after 10 s. `config-<name>-up-to-date` tests fail when a committed Config no longer matches its Config Source.
 
 ## Architecture
 
@@ -29,11 +31,12 @@ A build directory is one **Target**; every directory under `apps/` is an **Appli
 - `targets/<target>/target.cmake` defines what an Application needs from the board: `exs::target_os` (Upstream Port + MCU Layer), `exs::target_runtime` (startup, linker script, `Target.h`: console + exit) and `EXS_TARGET_EMULATOR`. CPU flags are set there with `add_compile_options`.
 - `cmake/upstream/XMen.cmake`: `xmen_add_os()` compiles the Upstream kernel, Port, MCU Layer and the Application's Config into **one OS library per Application**, because the Config is compiled into the kernel.
 - `cmake/Exs.cmake`: `exs_add_application()` wires an Application: Config dir, OS library, ELF, `run-<name>`, `<name>-debug`, and a ctest when `SCENARIO` is given. Warning policy lives here: project code `-Werror`, Upstream warnings shown only.
-- `apps/<name>/config/` is the Application's Config, laid out as the Config Generator's output (`adr/0002`) and replaced as a whole. The Config Generator (Rust, reading a Starlark Config Source, `adr/0003`) is not built yet: today every Config is a hand-written Stub Config. `integration/include/` holds the Integration Glue; `libs/scenario/` the on-target check helpers.
+- `apps/<name>/config/` is the Application's Config (`adr/0002`), generated from `apps/<name>/config.star` (Config Source) and `targets/<target>/target.star` (Target Description) by the Config Generator in `generator/` (`adr/0003`), and committed. Never edit it by hand: change the Config Source or a template in `generator/templates/`, then regenerate. Derived values (ids, counts, masks, ready queue) are computed in `generator/src/model.rs`; templates only print them.
+- `integration/include/` holds the Integration Glue; `libs/scenario/` the on-target check helpers.
 
 ## Config Contract gotchas
 
-Learned by building against the kernel; none is documented upstream:
+Learned by building against the kernel; none is documented upstream. The Config Generator encodes them, so they matter when changing templates or adding a module:
 
 - The Cortex-M Port requires `ENABLE_CLONE_TECH TRUE`, which makes `Os_SCB_FA_Inf` an array of `Os_SCBType`, while `Os_TCB`, `Os_CCB`, `Os_ACB`, `Os_ECB` stay arrays of pointers.
 - `SYNC_POINTS_MAX` must be ≥ 4: StartOS uses sync points 0..3 and panics otherwise.

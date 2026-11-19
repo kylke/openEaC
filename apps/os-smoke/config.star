@@ -1,7 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Config Source of the os-smoke Scenario (see adr/0003).
-# Work in progress: only tasks are generated so far; config/ is still the Stub Config.
+# config/ is generated from this file: edit here, then build the config-os-smoke target.
+#
+# The Config Generator adds what every core needs: the idle task, the system
+# counter SystemTimer_Core0 (1 tick = tick_us) and the ISR driving it.
+
+os(startup_hook = True, shutdown_hook = True, error_hook = True, tick_us = 1000)
 
 task(name = "TaskWaiter", priority = 1, autostart = True, events = ["EvWake"])
 task(name = "TaskHigh", priority = 3)
 task(name = "TaskPeriodic", priority = 2)
+
+alarm(name = "AlarmPeriodic", counter = "SystemTimer_Core0", activate = "TaskPeriodic")

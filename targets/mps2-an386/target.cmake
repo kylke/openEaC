@@ -62,6 +62,9 @@ target_link_options(exs_target_runtime INTERFACE "-T${EXS_TARGET_DIR}/runtime/mp
 set_property(TARGET exs_target_runtime APPEND PROPERTY
     INTERFACE_LINK_DEPENDS "${EXS_TARGET_DIR}/runtime/mps2-an386.ld")
 
+# ---- Target Description (read by the Config Generator) -----------------------
+set(EXS_TARGET_DESCRIPTION "${EXS_TARGET_DIR}/target.star")
+
 # ---- emulator ----------------------------------------------------------------
 find_program(EXS_QEMU qemu-system-arm REQUIRED)
 set(EXS_TARGET_EMULATOR
