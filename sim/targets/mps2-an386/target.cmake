@@ -71,8 +71,12 @@ set(EXS_TARGET_DESCRIPTION "${EXS_TARGET_DIR}/target.star")
 
 # ---- emulator ----------------------------------------------------------------
 find_program(EXS_QEMU qemu-system-arm REQUIRED)
+# -icount: emulated time follows the instructions executed (16 ns each), not the
+# host clock, so a busy host cannot make timer ticks pile up: runs are
+# deterministic. sleep=off skips idle time instead of waiting for it.
 set(EXS_TARGET_EMULATOR
     ${EXS_QEMU} -M mps2-an386
     -display none -monitor none -serial stdio
     -semihosting-config enable=on,target=native
+    -icount shift=4,sleep=off
 )
