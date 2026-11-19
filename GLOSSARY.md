@@ -23,7 +23,7 @@ _Avoid_: BSP, board support
 ## Running
 
 **Test Bed**:
-The emulated project that builds Applications from Modules on Targets, to prove the Modules work in a real integration.
+The emulated project that builds Applications from Modules on Targets: ECU Applications, and Scenarios that prove the Modules work in a real integration.
 _Avoid_: PoC, demo, example project
 
 **Target**:
@@ -35,8 +35,16 @@ A concrete program built on top of the OS for one Target, made of its own tasks 
 _Avoid_: example, demo, project
 
 **Scenario**:
-An Application whose purpose is to check behaviour automatically and report pass or fail.
+An Application whose purpose is to check behaviour automatically and report pass or fail; its checks run inside the ELF.
 _Avoid_: test case, test app
+
+**ECU Application**:
+An Application that implements one ECU of a Network Description and contains no test code; its buses leave the emulator through Bus Channels.
+_Avoid_: firmware, ECU image, sim
+
+**Black-box Test**:
+A host-side test that runs an ECU Application in the emulator and checks only what it sends on its Bus Channels and console.
+_Avoid_: system test, HIL test
 
 ## Configuration
 
@@ -79,7 +87,7 @@ _Avoid_: fake config, dummy config
 ## Network
 
 **Network Description**:
-The shared description of the buses, Frames, Signals and ECUs of a vehicle network, including which ECU transmits each Frame; every Application's Config Source loads it for its communication part.
+The shared description of the buses, Frames, Signals and ECUs of a vehicle network, including which ECU transmits each Frame; every Application's Config Source loads it for its communication part, and bus-side tools read the same description.
 _Avoid_: DBC, communication matrix, network config
 
 **ECU**:
@@ -93,6 +101,14 @@ _Avoid_: PDU, I-PDU, L-PDU, message
 **Signal**:
 A named value packed at a fixed position in a Frame, read or written by an Application.
 _Avoid_: ComSignal, ISignal
+
+**Bus Channel**:
+The byte stream through which an emulated CAN controller's Frames leave the emulator (on `mps2-an386`, a UART exposed as a socket).
+_Avoid_: virtual bus, tunnel, CAN socket
+
+**Rest of Bus**:
+The other ECUs of a Network Description, simulated on the bus side of a Bus Channel.
+_Avoid_: residual bus, restbus, peer
 
 ## Integration
 

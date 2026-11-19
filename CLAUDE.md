@@ -2,7 +2,7 @@
 
 ## What this is
 
-EasyXMen (iSoft's AUTOSAR OS and BSW) packaged as **Modules**, configured as code by a generic **Config Generator**, and proven in a **Test Bed** that runs on emulated hardware (QEMU). Vocabulary lives in `GLOSSARY.md`; decisions in `adr/` (start with 0002 to 0007).
+EasyXMen (iSoft's AUTOSAR OS and BSW) packaged as **Modules**, configured as code by a generic **Config Generator**, and proven in a **Test Bed** that runs on emulated hardware (QEMU). Vocabulary lives in `GLOSSARY.md`; decisions in `adr/` (start with 0002 to 0008).
 
 ```
 generator/   Config Generator (Rust): knows no Domain and no Module
