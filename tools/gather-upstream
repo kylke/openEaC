@@ -9,7 +9,7 @@
 modules/<Module>/module.toml lists what to copy:
 
     [upstream]
-    code_revision = "<XMen/ commit>"     # the XMen/ submodule must be at this commit
+    code_revision = "<XMen/ commit>"     # files are read from this commit, not the checkout
     code = ["RTOS/Kernel", ...]          # directories of XMen/, copied to impl/<same path>
     docs_revision = "<docs/ commit>"     # optional: the docs/ submodule commit
     docs = "Os"                          # optional: folder name in the Module Reference Manual
@@ -18,7 +18,6 @@ This script is the only writer of impl/ and docs/ of an Upstream Module: never e
 """
 
 import argparse
-import filecmp
 import shutil
 import subprocess
 import sys
@@ -28,51 +27,66 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = ROOT / "modules"
 CODE = ROOT / "XMen"
-DOCS = ROOT / "docs" / "source"
-MANUAL = "参考手册(Module Reference Manual)"
-MANUAL_IMAGES = "参考手册(Module_Reference_Manual)"
+DOCS = ROOT / "docs"
+MANUAL = "source/sub/参考手册(Module Reference Manual)"
+MANUAL_IMAGES = "source/_static/参考手册(Module_Reference_Manual)"
 
 
-def revision(repo: Path) -> str:
+def git(repo: Path, *args: str, input: bytes | None = None) -> bytes:
     return subprocess.run(
-        ["git", "-c", f"safe.directory={repo}", "-C", str(repo), "rev-parse", "HEAD"],
-        check=True, capture_output=True, text=True,
-    ).stdout.strip()
+        ["git", "-c", f"safe.directory={repo}", "-C", str(repo), *args],
+        check=True, capture_output=True, input=input,
+    ).stdout
 
 
-def plan(module: str) -> list[tuple[Path, Path]]:
-    """(source directory, destination directory) pairs for one Module."""
+def tree(repo: Path, rev: str, path: str) -> dict[Path, bytes]:
+    """Files under path at rev, as git stores them: the checkout (line endings,
+    local edits) does not matter, so copies are the same on every machine."""
+    try:
+        git(repo, "cat-file", "-e", f"{rev}^{{commit}}")
+    except subprocess.CalledProcessError:
+        sys.exit(f"gather-upstream: {repo.name}/ has no commit {rev}: run git submodule update --init")
+    entries = []
+    for line in git(repo, "ls-tree", "-r", "-z", rev, "--", path).split(b"\0"):
+        if line:
+            meta, name = line.split(b"\t", 1)
+            mode, kind, sha = meta.split()
+            if kind == b"blob":
+                entries.append((Path(name.decode()).relative_to(path), sha))
+    out = git(repo, "cat-file", "--batch", input=b"".join(sha + b"\n" for _, sha in entries))
+    files, pos = {}, 0
+    for rel, sha in entries:
+        header_end = out.index(b"\n", pos)
+        size = int(out[pos:header_end].split()[2])
+        files[rel] = out[header_end + 1 : header_end + 1 + size]
+        pos = header_end + 1 + size + 1
+    return files
+
+
+def expected(module: str) -> dict[Path, bytes]:
+    """Destination path -> contents, for one Module."""
     manifest = tomllib.loads((MODULES / module / "module.toml").read_text(encoding="utf-8"))
     upstream = manifest.get("upstream")
     if upstream is None:
         sys.exit(f"gather-upstream: {module} has no [upstream] section: it is not an Upstream Module")
-    pairs = []
-    for repo, key in ((CODE, "code_revision"), (ROOT / "docs", "docs_revision")):
-        wanted = upstream.get(key)
-        if wanted and revision(repo) != wanted:
-            sys.exit(
-                f"gather-upstream: {module}: {repo.name}/ is at {revision(repo)}, module.toml wants {wanted}.\n"
-                f"Check out that revision, or update {key} after reviewing the Upstream change."
-            )
+    sources = []
     for path in upstream.get("code", []):
-        pairs.append((CODE / path, MODULES / module / "impl" / path))
+        sources.append((CODE, upstream["code_revision"], path, MODULES / module / "impl" / path))
     if docs := upstream.get("docs"):
-        pairs.append((DOCS / "sub" / MANUAL / docs, MODULES / module / "docs"))
-        images = DOCS / "_static" / MANUAL_IMAGES / docs
-        if images.is_dir():
-            pairs.append((images, MODULES / module / "docs" / "images"))
-    return pairs
+        rev = upstream["docs_revision"]
+        sources.append((DOCS, rev, f"{MANUAL}/{docs}", MODULES / module / "docs"))
+        sources.append((DOCS, rev, f"{MANUAL_IMAGES}/{docs}", MODULES / module / "docs" / "images"))
+    result = {}
+    for repo, rev, path, dst in sources:
+        found = tree(repo, rev, path)
+        if not found and not path.startswith(MANUAL_IMAGES):
+            sys.exit(f"gather-upstream: {module}: {repo.name}/{path} is empty or missing at {rev}")
+        result.update({dst / rel: data for rel, data in found.items()})
+    return result
 
 
-def files(directory: Path, skip: Path | None = None) -> set[Path]:
-    """Relative paths of the files under directory (not under skip)."""
-    if not directory.is_dir():
-        return set()
-    return {
-        p.relative_to(directory)
-        for p in directory.rglob("*")
-        if p.is_file() and not (skip and skip in p.parents)
-    }
+def files(directory: Path) -> set[Path]:
+    return {p for p in directory.rglob("*") if p.is_file()} if directory.is_dir() else set()
 
 
 def owned_dirs(module: str) -> list[Path]:
@@ -81,36 +95,26 @@ def owned_dirs(module: str) -> list[Path]:
 
 def check(module: str) -> list[str]:
     problems = []
-    expected: dict[Path, Path] = {}
-    for src, dst in plan(module):
-        if not src.is_dir():
-            problems.append(f"{module}: Upstream directory missing: {src.relative_to(ROOT)}")
-            continue
-        for rel in files(src):
-            expected[dst / rel] = src / rel
-    for dst, src in sorted(expected.items()):
+    wanted = expected(module)
+    for dst, data in sorted(wanted.items()):
         if not dst.is_file():
             problems.append(f"missing: {dst.relative_to(ROOT)}")
-        elif not filecmp.cmp(src, dst, shallow=False):
+        elif dst.read_bytes() != data:
             problems.append(f"differs: {dst.relative_to(ROOT)}")
     for owned in owned_dirs(module):
-        for rel in sorted(files(owned)):
-            if owned / rel not in expected:
-                problems.append(f"not from Upstream: {(owned / rel).relative_to(ROOT)}")
+        for f in sorted(files(owned) - wanted.keys()):
+            problems.append(f"not from Upstream: {f.relative_to(ROOT)}")
     return problems
 
 
 def gather(module: str) -> None:
-    pairs = plan(module)
+    wanted = expected(module)
     for owned in owned_dirs(module):
         shutil.rmtree(owned, ignore_errors=True)
-    for src, dst in pairs:
-        if not src.is_dir():
-            sys.exit(f"gather-upstream: {module}: Upstream directory missing: {src.relative_to(ROOT)}")
-        for rel in files(src):
-            (dst / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src / rel, dst / rel)
-    print(f"gather-upstream: {module}: copied {sum(len(files(s)) for s, _ in pairs)} files")
+    for dst, data in wanted.items():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(data)
+    print(f"gather-upstream: {module}: copied {len(wanted)} files")
 
 
 def upstream_modules() -> list[str]:
