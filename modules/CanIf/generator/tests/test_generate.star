@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 # CanIf Module Generator: controllers, hardware objects and Pdus.
 
+load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
+
+NET = network(
+    buses = [bus(name = "Body"), bus(name = "Chassis")],
+    ecus = ["Door", "Bcm"],
+    frames = [
+        frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", length = 6, period_ms = 10),
+        frame(name = "Speed", bus = "Chassis", id = 0x7FF, sender = "Door", period_ms = 10),
+        frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", length = 2, period_ms = 10, signals = [
+            signal(name = "CmdValue", start_bit = 0, bits = 8, receivers = ["Door"]),
+        ]),
+    ],
+)
+
 def _network():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     can_controller(name = "CAN3", id = 3, transmit_object = 4, receive_object = 6)
-    bus(name = "Body")
-    bus(name = "Chassis")
-    ecu(name = "Door")
-    ecu(name = "Bcm")
-    frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", length = 6, period_ms = 10)
-    frame(name = "Speed", bus = "Chassis", id = 0x7FF, sender = "Door", period_ms = 10)
-    frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", length = 2, period_ms = 10)
-    signal(name = "CmdValue", frame = "Cmd", start_bit = 0, bits = 8, receivers = ["Door"])
-    implements(ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN3"})
+    implements(network = NET, ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN3"})
 
 def _context():
     return generate("CanIf")["CanIf_Cfg.h"][1]

@@ -2,7 +2,7 @@
 
 EasyXMen's COM (`impl/BSWCode/Com`, AUTOSAR 4.9) with the Upstream reference manual in `docs/`. `impl/` and `docs/` are copies written by `tools/gather-upstream Com`; never edit them.
 
-- Config Source built-ins: the `communication` Domain: the Network Description (`bus`, `ecu`, `frame`, `signal`), `implements`, `receive` and `communication`.
+- Config Source built-ins: the `communication` Domain: `implements(network, ecu, buses)` with a Network Description value (`domains/communication/network.star`: `network`, `bus`, `frame`, `signal`; adr/0008), `receive` and `communication`.
 - `depends`: Common, Arti, Det, IStdLib, Os (`SchM_Com.h`), PduR (`PduR_Com.h`, and `ecu_frames`). The project provides `Com_MemMap.h` and `SchM_Com.h` (exclusive areas through the OS) through `exs::integration`.
 - No EcuM, ComM or BswM yet: the Application calls `Com_Init(&Com_PBConfig)`, then `Com_IpduGroupStart(ComConf_ComIPduGroup_Rx, TRUE)`, `Com_IpduGroupStart(ComConf_ComIPduGroup_Tx, TRUE)` and `Com_EnableReceptionDM(ComConf_ComIPduGroup_Rx)`, and calls `Com_MainFunctionRx(0u)` and `Com_MainFunctionTx(0u)` every `communication(main_period_ms)` (see `sim/apps/com-smoke`).
 - The Application reads and writes Signals with `Com_ReceiveSignal` / `Com_SendSignal` and the id names `ComConf_ComSignal_<Signal>`. A Signal's C type follows its size: `boolean` for 1 unsigned bit, else the smallest `uint8/16/32/64` or `sint8/16/32/64` that holds it.

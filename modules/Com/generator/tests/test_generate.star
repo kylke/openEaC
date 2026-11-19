@@ -1,26 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 # Com Module Generator: Signal layout and buffers, transmission modes, timeouts.
 
+load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
+
+NET = network(
+    buses = [bus(name = "Body")],
+    ecus = ["Door", "Bcm"],
+    frames = [
+        frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", send = "periodic", period_ms = 100, signals = [
+            signal(name = "Open", start_bit = 0, bits = 1, init = 1),
+            signal(name = "Angle", start_bit = 16, bits = 12, byte_order = "big", init = 0xABC),
+            signal(name = "Temp", start_bit = 24, bits = 8, signed = True, init = -40),
+            signal(name = "Odo", start_bit = 32, bits = 20),
+        ]),
+        frame(name = "Window", bus = "Body", id = 0x121, sender = "Door", length = 2, send = "on_change", signals = [
+            signal(name = "Pos", start_bit = 0, bits = 10),
+        ]),
+        frame(name = "Lights", bus = "Body", id = 0x122, sender = "Door", length = 1, send = "mixed", period_ms = 50, signals = [
+            signal(name = "Lamp", start_bit = 0, bits = 2),
+        ]),
+        frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", length = 4, period_ms = 50, signals = [
+            signal(name = "Lock", start_bit = 0, bits = 2, receivers = ["Door"]),
+            signal(name = "Speed", start_bit = 8, bits = 16, receivers = ["Door"]),
+        ]),
+        frame(name = "Time", bus = "Body", id = 0x201, sender = "Bcm", length = 8, period_ms = 50, signals = [
+            signal(name = "Clock", start_bit = 0, bits = 64, receivers = ["Door"]),
+        ]),
+    ],
+)
+
 def _network():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
-    bus(name = "Body")
-    ecu(name = "Door")
-    ecu(name = "Bcm")
-    frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", send = "periodic", period_ms = 100)
-    signal(name = "Open", frame = "Status", start_bit = 0, bits = 1, init = 1)
-    signal(name = "Angle", frame = "Status", start_bit = 16, bits = 12, byte_order = "big", init = 0xABC)
-    signal(name = "Temp", frame = "Status", start_bit = 24, bits = 8, signed = True, init = -40)
-    signal(name = "Odo", frame = "Status", start_bit = 32, bits = 20)
-    frame(name = "Window", bus = "Body", id = 0x121, sender = "Door", length = 2, send = "on_change")
-    signal(name = "Pos", frame = "Window", start_bit = 0, bits = 10)
-    frame(name = "Lights", bus = "Body", id = 0x122, sender = "Door", length = 1, send = "mixed", period_ms = 50)
-    signal(name = "Lamp", frame = "Lights", start_bit = 0, bits = 2)
-    frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", length = 4, period_ms = 50)
-    signal(name = "Lock", frame = "Cmd", start_bit = 0, bits = 2, receivers = ["Door"])
-    signal(name = "Speed", frame = "Cmd", start_bit = 8, bits = 16, receivers = ["Door"])
-    frame(name = "Time", bus = "Body", id = 0x201, sender = "Bcm", length = 8, period_ms = 50)
-    signal(name = "Clock", frame = "Time", start_bit = 0, bits = 64, receivers = ["Door"])
-    implements(ecu = "Door", buses = {"Body": "CAN0"})
+    implements(network = NET, ecu = "Door", buses = {"Body": "CAN0"})
     communication(main_period_ms = 10)
 
 def _context():
@@ -118,8 +129,8 @@ def test_four_files():
 
 def test_an_ecu_must_send_and_receive():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
-    bus(name = "Body")
-    ecu(name = "Door")
-    frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10)
-    implements(ecu = "Door", buses = {"Body": "CAN0"})
+    only_sends = network(buses = [bus(name = "Body")], ecus = ["Door"], frames = [
+        frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10),
+    ])
+    implements(network = only_sends, ecu = "Door", buses = {"Body": "CAN0"})
     assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")

@@ -2,10 +2,9 @@
 # Config Source of the com-smoke Scenario: the Door ECU of the body network, on
 # the Target's simulated CAN bus. generated/config/ is generated from this file.
 
-load("../../networks/body.star", "body")
+load("../../networks/body.star", "BODY")
 
-body()
-implements(ecu = "Door", buses = {"Body": "CAN0"})
+implements(network = BODY, ecu = "Door", buses = {"Body": "CAN0"})
 
 communication(main_period_ms = 10)
 receive(
