@@ -8,8 +8,9 @@
 # generated/config/<Name>/. A Module without one is built once and shared.
 #
 # The project must provide, before building any Application:
-#   exs::integration   Integration Glue headers (memory mapping, tracing hooks)
-#   exs::target_os     the Target's OS adaptation (see modules/Os/Os.cmake)
+#   exs::target_platform  Platform_Types.h for the Target's CPU (used by Common)
+#   exs::integration      Integration Glue headers (memory mapping, SchM, tracing hooks)
+#   exs::target_os        the Target's OS adaptation (see modules/Os/Os.cmake)
 
 set(EXS_MODULES_DIR "${CMAKE_CURRENT_LIST_DIR}")
 set(EXS_DOMAINS_DIR "${CMAKE_CURRENT_LIST_DIR}/../domains")

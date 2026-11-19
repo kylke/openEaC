@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# ARTI tracing hooks (Arti.h): every ARTI_TRACE_* macro expands to a no-op unless
+# the project defines the hook. Header plus an empty Arti_Init().
+[module]
+name = "Arti"
+
+[upstream]
+code_revision = "a226845139ee60b8a28a82b9e18d0caccc6abc31"
+code = ["BSWCode/Arti"]

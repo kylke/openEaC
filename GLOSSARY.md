@@ -48,6 +48,10 @@ _Avoid_: config model, config code, ARXML, ECUC
 A group of related Config Source built-ins (e.g. OS: tasks and alarms; Communication: buses, ECUs, Frames, Signals) and the rules between the objects they declare, independent of any Module; several Module Generators may read the same Domain.
 _Avoid_: module (when the built-ins are meant), layer, plugin
 
+**Policy**:
+A project-wide Config Source setting that every Module Generator applies to its own Module (e.g. whether BSW modules detect development errors), instead of one parameter per module.
+_Avoid_: global config, general settings
+
 **Target Description**:
 The facts a Target contributes to every Config built for it (cores, timer frequency, interrupt sources, controllers), so a Config Source names them instead of hard-coding them.
 _Avoid_: board config, BSP config

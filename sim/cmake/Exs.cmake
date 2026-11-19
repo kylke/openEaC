@@ -9,7 +9,7 @@ add_library(exs_strict_warnings INTERFACE)
 add_library(exs::strict_warnings ALIAS exs_strict_warnings)
 target_compile_options(exs_strict_warnings INTERFACE ${EXS_STRICT_WARNINGS})
 
-# Integration Glue Upstream expects from the project (Os_MemMap.h, Os_Arti.h, Ioc.h).
+# Integration Glue Upstream expects from the project (memory mapping, SchM, tracing, Ioc.h).
 add_library(exs_integration INTERFACE)
 add_library(exs::integration ALIAS exs_integration)
 target_include_directories(exs_integration INTERFACE "${PROJECT_SOURCE_DIR}/integration/include")

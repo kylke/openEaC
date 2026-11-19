@@ -23,8 +23,8 @@ Generator. Expected end of output: `100% tests passed`.
 | Path | What |
 |------|------|
 | `generator/` | Config Generator (Rust): runs Domains and Module Generators, renders the Config |
-| `domains/` | Config Source built-ins and their rules: `target`, `os` |
-| `modules/` | One folder per Module (`Os`, `Common`, libraries): Upstream copies, docs, Module Generator, CMake |
+| `domains/` | Config Source built-ins and their rules: `target`, `os`, `development` |
+| `modules/` | One folder per Module (`Os`, `Det`, `Common`, `Arti`, libraries): Upstream copies, docs, Module Generator, CMake |
 | `sim/` | Test Bed: the CMake project, Applications (`apps/`), Targets (`targets/`), Scenario helpers |
 | `tools/` | Dev container, `tools/dev`, `tools/gather-upstream` |
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |

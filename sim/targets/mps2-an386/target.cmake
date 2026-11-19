@@ -26,16 +26,16 @@ add_link_options(
     -Wl,--gc-sections
 )
 
-# ---- AUTOSAR platform types --------------------------------------------------
+# ---- AUTOSAR platform types (Platform_Types.h), used by the Common Module ----
 add_library(exs_target_platform INTERFACE)
+add_library(exs::target_platform ALIAS exs_target_platform)
 target_include_directories(exs_target_platform INTERFACE "${EXS_TARGET_DIR}/platform/include")
-target_link_libraries(exs_target_platform INTERFACE exs_module_Common)
 
 # ---- OS adaptation: the Os Module's Port for this CPU, and our MCU Layer -----
 add_library(exs_target_os INTERFACE)
 add_library(exs::target_os ALIAS exs_target_os)
 target_include_directories(exs_target_os INTERFACE "${EXS_TARGET_DIR}/mcu/include")
-target_link_libraries(exs_target_os INTERFACE exs_target_platform)
+target_link_libraries(exs_target_os INTERFACE exs_module_Common)
 file(GLOB mcu_sources CONFIGURE_DEPENDS "${EXS_TARGET_DIR}/mcu/src/*.c")
 set_target_properties(exs_target_os PROPERTIES
     EXS_OS_PORT "ARMV7/CortexM"
@@ -50,7 +50,7 @@ add_library(exs_target_runtime OBJECT
 )
 add_library(exs::target_runtime ALIAS exs_target_runtime)
 target_include_directories(exs_target_runtime PUBLIC "${EXS_TARGET_DIR}/runtime/include")
-target_link_libraries(exs_target_runtime PUBLIC exs_target_platform PRIVATE exs::strict_warnings)
+target_link_libraries(exs_target_runtime PUBLIC exs_module_Common PRIVATE exs::strict_warnings)
 target_link_options(exs_target_runtime INTERFACE "-T${EXS_TARGET_DIR}/runtime/mps2-an386.ld")
 set_property(TARGET exs_target_runtime APPEND PROPERTY
     INTERFACE_LINK_DEPENDS "${EXS_TARGET_DIR}/runtime/mps2-an386.ld")

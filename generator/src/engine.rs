@@ -179,6 +179,12 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
         Ok(engine(eval).role.get().name().to_string())
     }
 
+    /// Names of the configured Modules (those with a Module Generator) in this run,
+    /// sorted: lets a Module Generator derive settings from its neighbours.
+    fn modules(eval: &mut Evaluator) -> anyhow::Result<Vec<String>> {
+        Ok(engine(eval).modules.keys().cloned().collect())
+    }
+
     /// Hexadecimal literal without suffix, e.g. `hex(16)` == `"0x10"`.
     fn hex(#[starlark(require = pos)] value: i32) -> anyhow::Result<String> {
         Ok(format!("{value:#x}"))
