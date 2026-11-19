@@ -5,8 +5,12 @@
 
 #include "Os_Types.h"
 
+{% if alarms %}
 extern const Os_AlarmCfgType   Os_AlarmCfg[CFG_ALARM_MAX];
 extern Os_ACBType* const       Os_ACB[CFG_ALARM_MAX];
 extern const Os_AlarmIndexType Os_AlarmIdRange[OS_AUTOSAR_CORES];
+{% else %}
+/* No alarm: the kernel declares no alarm types (Os_Types.h, CFG_ALARM_MAX > 0). */
+{% endif %}
 
 #endif /* OS_ALARM_CFGDATA_H */

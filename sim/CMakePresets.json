@@ -37,6 +37,11 @@
       "name": "com-smoke",
       "inherits": "mps2-an386",
       "filter": { "include": { "name": "^com-smoke$" } }
+    },
+    {
+      "name": "os-minimal",
+      "inherits": "mps2-an386",
+      "filter": { "include": { "name": "^os-minimal$" } }
     }
   ],
   "workflowPresets": [
@@ -70,6 +75,14 @@
         { "type": "configure", "name": "mps2-an386" },
         { "type": "build", "name": "mps2-an386" },
         { "type": "test", "name": "com-smoke" }
+      ]
+    },
+    {
+      "name": "os-minimal",
+      "steps": [
+        { "type": "configure", "name": "mps2-an386" },
+        { "type": "build", "name": "mps2-an386" },
+        { "type": "test", "name": "os-minimal" }
       ]
     }
   ]

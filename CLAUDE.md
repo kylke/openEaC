@@ -19,7 +19,7 @@ All tools (Arm GCC, QEMU, CMake, gdb, clang-format, Rust, Python) run in the dev
 
 ```
 cd sim
-../tools/dev cmake --workflow --preset os-smoke     # configure + build + run the os-smoke Scenario (also: det-smoke, com-smoke)
+../tools/dev cmake --workflow --preset os-smoke     # configure + build + run the os-smoke Scenario (also: os-minimal, det-smoke, com-smoke)
 ../tools/dev cmake --workflow --preset mps2-an386   # every test on the Target
 ../tools/dev cmake --build --preset mps2-an386      # build only
 ../tools/dev ctest --preset os-smoke                # one Scenario (after a build)
