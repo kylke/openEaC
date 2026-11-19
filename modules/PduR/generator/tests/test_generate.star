@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# PduR Module Generator: the ECU's Frames and the routes between Com and CanIf.
+
+def _network():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    can_controller(name = "CAN1", id = 1, transmit_object = 2, receive_object = 3)
+    bus(name = "Body")
+    bus(name = "Chassis")
+    ecu(name = "Door")
+    ecu(name = "Bcm")
+    frame(name = "Zeta", bus = "Body", id = 0x101, sender = "Door", period_ms = 10)
+    frame(name = "Alpha", bus = "Chassis", id = 0x102, sender = "Door", period_ms = 10)
+    frame(name = "Beta", bus = "Body", id = 0x103, sender = "Door", send = "on_change")
+    frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10)
+    signal(name = "CmdValue", frame = "Cmd", start_bit = 0, bits = 8, receivers = ["Door"])
+    frame(name = "Other", bus = "Body", id = 0x201, sender = "Bcm", period_ms = 10)
+    signal(name = "NotForDoor", frame = "Other", start_bit = 0, bits = 8)
+
+def _context():
+    return generate("PduR")["PduR_Cfg.h"][1]
+
+def test_without_an_ecu_there_are_no_routes():
+    assert_eq(_context()["routes"], [])
+
+def test_frames_are_ordered_by_controller_then_name():
+    _network()
+    implements(ecu = "Door", buses = {"Body": "CAN1", "Chassis": "CAN0"})
+    routes = _context()["routes"]
+    assert_eq([(r["frame"], r["direction"]) for r in routes], [
+        ("Alpha", "tx"),
+        ("Beta", "tx"),
+        ("Zeta", "tx"),
+        ("Cmd", "rx"),
+    ])
+
+def test_routes_connect_com_and_canif_ids():
+    _network()
+    implements(ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN1"})
+    routes = _context()["routes"]
+    # Sent: from Com I-PDU (Rx I-PDUs come first in Com) to CanIf Tx Pdu.
+    assert_eq([(r["src_module"], r["src_module_pdu"], r["dest_module"], r["dest_module_pdu"]) for r in routes], [
+        (0, 1, 1, 0),  # Beta
+        (0, 2, 1, 1),  # Zeta
+        (0, 3, 1, 2),  # Alpha
+        (1, 0, 0, 0),  # Cmd: from CanIf Rx Pdu 0 to Com Rx I-PDU 0
+    ])
+
+def test_frames_of_other_ecus_are_ignored():
+    _network()
+    implements(ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN1"})
+    assert_eq("Other" in [r["frame"] for r in _context()["routes"]], False)
+
+def test_switches_follow_the_development_policy():
+    development(error_detection = False, version_info_apis = True)
+    ctx = _context()
+    assert_eq(ctx["dev_error_detect"], False)
+    assert_eq(ctx["version_info_api"], True)
+
+def test_six_files():
+    assert_eq(sorted(generate("PduR").keys()), [
+        "PduR_CanIf.h", "PduR_Cfg.c", "PduR_Cfg.h", "PduR_Com.h", "PduR_PBcfg.c", "PduR_PBcfg.h",
+    ])

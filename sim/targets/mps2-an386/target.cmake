@@ -5,6 +5,7 @@
 # A Target provides:
 #   exs::target_os       OS adaptation for the Os Module: which Upstream Port, and the MCU Layer
 #   exs::target_runtime  startup, linker script, console and exit (Target.h)
+#   exs::target_can      CAN driver for the CanIf Module: the simulated bus (Can.h, CanSim.h)
 #   EXS_TARGET_EMULATOR  command line that runs an ELF when followed by -kernel <elf>
 
 set(EXS_TARGET_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -40,6 +41,16 @@ file(GLOB mcu_sources CONFIGURE_DEPENDS "${EXS_TARGET_DIR}/mcu/src/*.c")
 set_target_properties(exs_target_os PROPERTIES
     EXS_OS_PORT "ARMV7/CortexM"
     EXS_OS_OWN_SOURCES "${mcu_sources}"
+)
+
+# ---- CAN driver: the simulated bus, whose far end is the Scenario -------------
+# Compiled with CanIf, per Application (see modules/CanIf/CanIf.cmake).
+add_library(exs_target_can INTERFACE)
+add_library(exs::target_can ALIAS exs_target_can)
+target_include_directories(exs_target_can INTERFACE "${EXS_TARGET_DIR}/mcal/CanSim/include")
+target_link_libraries(exs_target_can INTERFACE exs_module_Common)
+set_target_properties(exs_target_can PROPERTIES
+    EXS_CAN_SOURCES "${EXS_TARGET_DIR}/mcal/CanSim/src/CanSim.c"
 )
 
 # ---- runtime: startup, console, exit -----------------------------------------

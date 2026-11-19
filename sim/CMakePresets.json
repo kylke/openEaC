@@ -32,6 +32,11 @@
       "name": "det-smoke",
       "inherits": "mps2-an386",
       "filter": { "include": { "name": "^det-smoke$" } }
+    },
+    {
+      "name": "com-smoke",
+      "inherits": "mps2-an386",
+      "filter": { "include": { "name": "^com-smoke$" } }
     }
   ],
   "workflowPresets": [
@@ -57,6 +62,14 @@
         { "type": "configure", "name": "mps2-an386" },
         { "type": "build", "name": "mps2-an386" },
         { "type": "test", "name": "det-smoke" }
+      ]
+    },
+    {
+      "name": "com-smoke",
+      "steps": [
+        { "type": "configure", "name": "mps2-an386" },
+        { "type": "build", "name": "mps2-an386" },
+        { "type": "test", "name": "com-smoke" }
       ]
     }
   ]

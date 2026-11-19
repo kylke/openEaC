@@ -17,7 +17,32 @@ def target(
         fpu = fpu,
     )
 
+def can_controller(*, name: str, id: int, transmit_object: int, receive_object: int):
+    """A CAN controller of the board, as its CAN driver numbers it: the controller
+    id, the hardware object the CAN Interface transmits with (HTH) and the one it
+    receives with (HRH, which accepts every frame: CanIf filters in software)."""
+    declare(
+        "can_controller",
+        name = name,
+        id = id,
+        transmit_object = transmit_object,
+        receive_object = receive_object,
+    )
+
 def _check(objects):
+    controllers = objects.get("can_controller", [])
+    seen = {}
+    for c in controllers:
+        if c.role == "config":
+            error(c, "can_controller() belongs in the Target Description, not in a Config Source")
+        if c.name in seen:
+            error(c, "can_controller `%s` already declared (at %s)" % (c.name, seen[c.name]))
+        seen[c.name] = c.location
+        if c.id < 0 or c.id > 255:
+            error(c, "can_controller `%s`: id must be 0 to 255" % c.name)
+        if c.transmit_object < 0 or c.receive_object < 0 or c.transmit_object == c.receive_object:
+            error(c, "can_controller `%s`: transmit_object and receive_object must be different, non-negative handles" % c.name)
+
     targets = objects.get("target", [])
     for t in targets:
         if t.role == "config":

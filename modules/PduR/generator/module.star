@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: Apache-2.0
+# PduR Module Generator (adr/0005): the EasyXMen PDU Router share of an
+# Application's Config. See ../README.md for how each AUTOSAR parameter maps to
+# the Config Source.
+#
+# Reads the Communication Domain. Every Frame the Application's ECU sends or
+# receives is one Pdu in every layer: ecu_frames() assigns their handle ids, and
+# the Com and CanIf Module Generators load it, so the layers agree.
+#
+# Routes are 1:1 interface routes: Com -> CanIf for sent Frames, CanIf -> Com for
+# received ones. PduR source ids are the sent Frames then the received ones; its
+# destination ids are in the same order.
+
+FILES = ["PduR_Cfg.h", "PduR_Cfg.c", "PduR_PBcfg.h", "PduR_PBcfg.c", "PduR_Com.h", "PduR_CanIf.h"]
+
+# Modules at both ends of the routes, in PduR_BswModuleConfigData order.
+UPPER = "Com"
+LOWER = "CanIf"
+
+def ecu_frames(objects):
+    """The Frames of the Application's ECU, for every communication Module.
+    Returns None when the Application implements no ECU, else a struct:
+      ecu         the ECU name
+      tx, rx      sent and received Frames, by CAN controller id then name (so
+                  each controller's Frames are contiguous, as CanIf needs); a
+                  Frame's index is its handle id in Com and CanIf, which number
+                  Tx and Rx separately. Each is a struct with the frame fields, plus
+                  signals (its Signals sorted by start_bit) and controller (the
+                  Target's can_controller of its bus).
+      controllers the Target's CAN controllers the ECU uses, by id.
+    """
+    roles = objects.get("implements", [])
+    if not roles:
+        return None
+    role = roles[0]
+    controllers = {c.name: c for c in objects.get("can_controller", [])}
+    signals = objects.get("signal", [])
+
+    def with_signals(f, own):
+        return struct(
+            name = f.name,
+            bus = f.bus,
+            id = f.id,
+            sender = f.sender,
+            length = f.length,
+            send = f.send,
+            period_ms = f.period_ms,
+            location = f.location,
+            signals = sorted([s for s in signals if s.frame == f.name and own(s)], key = lambda s: s.start_bit),
+            controller = controllers[role.buses[f.bus]],
+        )
+
+    def sent(f):
+        return f.sender == role.ecu
+
+    def received(f):
+        return [s for s in signals if s.frame == f.name and role.ecu in s.receivers]
+
+    frames = [f for f in objects.get("frame", []) if sent(f) or received(f)]
+    frames = sorted(frames, key = lambda f: (controllers[role.buses[f.bus]].id, f.name))
+    tx = [with_signals(f, lambda s: True) for f in frames if sent(f)]
+    rx = [with_signals(f, lambda s: role.ecu in s.receivers) for f in frames if received(f)]
+    return struct(ecu = role.ecu, tx = tx, rx = rx, controllers = sorted(
+        [controllers[c] for c in role.buses.values()],
+        key = lambda c: c.id,
+    ))
+
+def _policy(objects):
+    settings = objects.get("development", [])
+    return settings[0] if settings else struct(error_detection = True, version_info_apis = False)
+
+def generate(objects):
+    for needed in [UPPER, LOWER]:
+        if needed not in modules():
+            error(None, "PduR routes between Com and CanIf: the Application needs the %s Module" % needed)
+    frames = ecu_frames(objects)
+    tx = frames.tx if frames else []
+    rx = frames.rx if frames else []
+    policy = _policy(objects)
+
+    routes = []
+    for i, f in enumerate(tx):
+        routes.append(struct(
+            frame = f.name,
+            direction = "tx",
+            src_module = 0,
+            src_module_pdu = len(rx) + i,  # Com I-PDU: Com numbers Rx I-PDUs first, then Tx
+            dest_module = 1,
+            dest_module_pdu = i,  # CanIf Tx L-PDU
+            length = f.length,
+        ))
+    for j, f in enumerate(rx):
+        routes.append(struct(
+            frame = f.name,
+            direction = "rx",
+            src_module = 1,
+            src_module_pdu = j,  # CanIf Rx L-PDU
+            dest_module = 0,
+            dest_module_pdu = j,  # Com Rx I-PDU
+            length = f.length,
+        ))
+
+    context = struct(
+        dev_error_detect = policy.error_detection,
+        version_info_api = policy.version_info_apis,
+        modules = [UPPER, LOWER],
+        routes = routes,
+        tx_count = len(tx),
+    )
+    return {f: (f + ".j2", context) for f in FILES}

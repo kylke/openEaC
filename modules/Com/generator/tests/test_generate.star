@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: Apache-2.0
+# Com Module Generator: Signal layout and buffers, transmission modes, timeouts.
+
+def _network():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    bus(name = "Body")
+    ecu(name = "Door")
+    ecu(name = "Bcm")
+    frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", send = "periodic", period_ms = 100)
+    signal(name = "Open", frame = "Status", start_bit = 0, bits = 1, init = 1)
+    signal(name = "Angle", frame = "Status", start_bit = 16, bits = 12, byte_order = "big", init = 0xABC)
+    signal(name = "Temp", frame = "Status", start_bit = 24, bits = 8, signed = True, init = -40)
+    signal(name = "Odo", frame = "Status", start_bit = 32, bits = 20)
+    frame(name = "Window", bus = "Body", id = 0x121, sender = "Door", length = 2, send = "on_change")
+    signal(name = "Pos", frame = "Window", start_bit = 0, bits = 10)
+    frame(name = "Lights", bus = "Body", id = 0x122, sender = "Door", length = 1, send = "mixed", period_ms = 50)
+    signal(name = "Lamp", frame = "Lights", start_bit = 0, bits = 2)
+    frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", length = 4, period_ms = 50)
+    signal(name = "Lock", frame = "Cmd", start_bit = 0, bits = 2, receivers = ["Door"])
+    signal(name = "Speed", frame = "Cmd", start_bit = 8, bits = 16, receivers = ["Door"])
+    frame(name = "Time", bus = "Body", id = 0x201, sender = "Bcm", length = 8, period_ms = 50)
+    signal(name = "Clock", frame = "Time", start_bit = 0, bits = 64, receivers = ["Door"])
+    implements(ecu = "Door", buses = {"Body": "CAN0"})
+    communication(main_period_ms = 10)
+
+def _context():
+    return generate("Com")["Com_Cfg.h"][1]
+
+def _signal(ctx, name):
+    for s in ctx["rx_signals"] + ctx["tx_signals"]:
+        if s["base"]["name"] == name:
+            return s["base"]
+    fail("no signal " + name)
+
+def test_signal_types_follow_size_and_sign():
+    _network()
+    ctx = _context()
+    assert_eq([(n, _signal(ctx, n)["type"]) for n in ["Open", "Angle", "Temp", "Odo", "Lamp", "Clock"]], [
+        ("Open", "COM_BOOLEAN"),
+        ("Angle", "COM_UINT16"),
+        ("Temp", "COM_SINT8"),
+        ("Odo", "COM_UINT32"),
+        ("Lamp", "COM_UINT8"),
+        ("Clock", "COM_UINT64"),
+    ])
+
+def test_signal_layout_starts_at_the_least_significant_bit():
+    _network()
+    ctx = _context()
+    angle = _signal(ctx, "Angle")
+    assert_eq((angle["lsb_byte"], angle["pos_in_byte"], angle["byte_length"], angle["endianness"]), (2, 0, 2, "COM_BIG_ENDIAN"))
+    odo = _signal(ctx, "Odo")
+    assert_eq((odo["lsb_byte"], odo["pos_in_byte"], odo["byte_length"], odo["endianness"]), (4, 0, 3, "COM_LITTLE_ENDIAN"))
+
+def test_initial_frame_bytes_pack_every_signal():
+    _network()
+    status = _context()["tx_ipdus"][1]
+    assert_eq(status["name"], "Status")
+    # Open 1; Angle 0xABC big endian: 0x0A in byte 1, 0xBC in byte 2; Temp -40 = 0xD8.
+    assert_eq(status["init"], [0x01, 0x0A, 0xBC, 0xD8, 0, 0, 0, 0])
+
+def test_value_buffers_hold_rx_then_tx_signals_by_type():
+    _network()
+    ctx = _context()
+    buffers = {b["kind"]: [(v["signal"], v["value"]) for v in b["values"]] for b in ctx["buffers"]}
+    assert_eq(buffers["8"], [("Lock", "0x0u"), ("Lamp", "0x0u"), ("Temp", "0xd8u")])
+    assert_eq(buffers["16"], [("Speed", "0x0u"), ("Angle", "0xabcu"), ("Pos", "0x0u")])
+    assert_eq(buffers["bool"], [("Open", "TRUE")])
+    assert_eq(buffers["64"], [("Clock", "0x0ULL")])
+
+def test_send_modes_map_to_tx_modes_and_transfer_properties():
+    _network()
+    ctx = _context()
+    assert_eq([(p["name"], p["mode"], p["mode_ref"]) for p in ctx["tx_ipdus"]], [
+        ("Lights", "COM_TX_MODE_MIXED_WITHOUT_REPETITION", 0),
+        ("Status", "COM_TX_MODE_PERIODIC", 1),
+        ("Window", "COM_TX_MODE_DIRECT_WITHOUT_REPETITION", 0),
+    ])
+    assert_eq([(t["frame"], t["cycles"]) for t in ctx["periods"]], [("Lights", 5), ("Status", 10)])
+    assert_eq({s["base"]["name"]: s["transfer"] for s in ctx["tx_signals"]}, {
+        "Lamp": "COM_TRIGGERED_ON_CHANGE",
+        "Open": "COM_PENDING",
+        "Angle": "COM_PENDING",
+        "Temp": "COM_PENDING",
+        "Odo": "COM_PENDING",
+        "Pos": "COM_TRIGGERED_ON_CHANGE",
+    })
+
+def test_tx_ipdus_transmit_through_their_pdur_route():
+    _network()
+    assert_eq([p["pdur_src"] for p in _context()["tx_ipdus"]], [0, 1, 2])
+
+def test_timeouts_and_notifications_come_from_receive():
+    _network()
+    receive(signal = "Lock", notify = "App_Lock", timeout_ms = 200, timeout_notify = "App_LockLost", on_timeout = "init")
+    receive(signal = "Speed", timeout_ms = 100)
+    ctx = _context()
+    assert_eq([(t["name"], t["cycles"], t["action"], t["notify"]) for t in ctx["timeouts"]], [
+        ("Lock", 20, "COM_TIMEOUT_ACTION_REPLACE", "App_LockLost"),
+        ("Speed", 10, "COM_TIMEOUT_ACTION_NONE", None),
+    ])
+    cmd = ctx["rx_ipdus"][0]
+    # The I-PDU monitors the shortest timeout of its Signals.
+    assert_eq((cmd["name"], cmd["dm_cycles"], cmd["timeout_start"], cmd["timeout_end"]), ("Cmd", 10, 0, 2))
+    time = ctx["rx_ipdus"][1]
+    assert_eq((time["dm_cycles"], time["timeout_start"], time["timeout_end"]), (0, None, 0))
+    assert_eq(ctx["notifications"], ["App_Lock"])
+    assert_eq(ctx["timeout_notifications"], ["App_LockLost"])
+
+def test_without_receive_there_is_no_timeout():
+    _network()
+    ctx = _context()
+    assert_eq(ctx["timeouts"], [])
+    assert_eq(ctx["signal_notification"], False)
+
+def test_four_files():
+    assert_eq(sorted(generate("Com").keys()), ["Com_Cfg.c", "Com_Cfg.h", "Com_PBcfg.c", "Com_PBcfg.h"])
+
+def test_an_ecu_must_send_and_receive():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    bus(name = "Body")
+    ecu(name = "Door")
+    frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10)
+    implements(ecu = "Door", buses = {"Body": "CAN0"})
+    assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")

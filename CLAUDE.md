@@ -2,7 +2,7 @@
 
 ## What this is
 
-EasyXMen (iSoft's AUTOSAR OS and BSW) packaged as **Modules**, configured as code by a generic **Config Generator**, and proven in a **Test Bed** that runs on emulated hardware (QEMU). Vocabulary lives in `GLOSSARY.md`; decisions in `adr/` (start with 0002 to 0006).
+EasyXMen (iSoft's AUTOSAR OS and BSW) packaged as **Modules**, configured as code by a generic **Config Generator**, and proven in a **Test Bed** that runs on emulated hardware (QEMU). Vocabulary lives in `GLOSSARY.md`; decisions in `adr/` (start with 0002 to 0007).
 
 ```
 generator/   Config Generator (Rust): knows no Domain and no Module
@@ -19,7 +19,7 @@ All tools (Arm GCC, QEMU, CMake, gdb, clang-format, Rust, Python) run in the dev
 
 ```
 cd sim
-../tools/dev cmake --workflow --preset os-smoke     # configure + build + run the os-smoke Scenario (also: det-smoke)
+../tools/dev cmake --workflow --preset os-smoke     # configure + build + run the os-smoke Scenario (also: det-smoke, com-smoke)
 ../tools/dev cmake --workflow --preset mps2-an386   # every test on the Target
 ../tools/dev cmake --build --preset mps2-an386      # build only
 ../tools/dev ctest --preset os-smoke                # one Scenario (after a build)
@@ -35,8 +35,8 @@ Tests (`ctest --preset mps2-an386`): Scenarios pass when QEMU exits 0 (semihosti
 
 - **Config Generator** (`generator/src/`): `engine.rs` runs every `domains/*/domain.star`, then the Target Description and the Config Source, then `_check(objects)` of each Domain and `generate(objects)` of each Module Generator; `render.rs` renders the requested templates into `<app>/generated/config/<Module>/` (owned as a whole: write or `--check`). Natives for Starlark: `declare`, `error`, `hex`, `modules`, `source_role`, `struct`; tests also get `check`, `generate`, `assert_eq`, `assert_fails`. Never put Domain or Module knowledge here (`adr/0005`).
 - **Domain** (`domains/<name>/domain.star`): public functions are Config Source built-ins and call `declare(kind, ...)`; `_check(objects)` holds rules between objects. Errors go through `error(obj, msg)` so they point at the Config Source line.
-- **Module** (`modules/<Name>/`): `module.toml` (depends, Upstream paths and revisions), `impl/` and `docs/` (Upstream copies, written only by `tools/gather-upstream`, never edited: `adr/0004`), `overrides/include/` (shadowed Upstream headers, with the reason in the Module README), `generator/` (`module.star` with `generate(objects)`, `templates/*.j2`, `tests/`), `<Name>.cmake` (declaration via `exs_module()`). A Module with a generator is built once per Application; one without is built once and shared.
-- **Test Bed** (`sim/`): every directory under `apps/` is an **Application** (`exs_add_application(... MODULES ... CONFIG_SOURCE config.star)` in `sim/cmake/Exs.cmake`); `targets/<target>/` holds `target.cmake` (CPU flags, `exs::target_os` naming the Port and the MCU Layer, runtime, emulator) and `target.star` (Target Description); `integration/include/` the Integration Glue; `libs/scenario/` the on-target check helpers.
+- **Module** (`modules/<Name>/`): `module.toml` (`depends`; `uses`: Modules linked only when the Application has them, e.g. PduR uses Com and CanIf; Upstream paths and revisions), `impl/` and `docs/` (Upstream copies, written only by `tools/gather-upstream`, never edited: `adr/0004`), `overrides/include/` (shadowed Upstream headers, with the reason in the Module README), `generator/` (`module.star` with `generate(objects)`, `templates/*.j2`, `tests/`), `<Name>.cmake` (declaration via `exs_module()`). A Module with a generator is built once per Application; one without is built once and shared. A Module Generator can `load("@<Module>", ...)` from its `depends`: the Frames an ECU sends and receives, and their ids, come from PduR's `ecu_frames`, used by Com and CanIf.
+- **Test Bed** (`sim/`): every directory under `apps/` is an **Application** (`exs_add_application(... MODULES ... CONFIG_SOURCE config.star)` in `sim/cmake/Exs.cmake`); `networks/` the Network Descriptions Applications `load()`; `targets/<target>/` holds `target.cmake` (CPU flags, `exs::target_os` naming the Port and the MCU Layer, `exs::target_can` the CAN driver, runtime, emulator), `target.star` (Target Description) and `mcal/` (drivers: on `mps2-an386` the simulated CAN bus `CanSim`, whose far end is the Scenario); `integration/include/` the Integration Glue; `libs/scenario/` the on-target check helpers.
 - Generated Configs are committed. Never edit `generated/config/`: change the Config Source, a Domain, a Module Generator or a template, then regenerate.
 
 Each Module's `README.md` holds its Config Contract notes and, for BSW Modules, the AUTOSAR feature table: how each SWS chapter 10 parameter is declared, derived, set by a Policy, or not supported yet (`adr/0006`, e.g. `modules/Det/README.md`). The Config Source follows AUTOSAR's features, never its parameters one by one.

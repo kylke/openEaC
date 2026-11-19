@@ -1,0 +1,228 @@
+# SPDX-License-Identifier: Apache-2.0
+# Com Module Generator (adr/0005): the EasyXMen COM share of an Application's
+# Config. See ../README.md for how each AUTOSAR parameter maps to the Config
+# Source.
+#
+# Reads the Communication Domain through PduR's ecu_frames: each Frame the ECU
+# sends is a Tx I-PDU, each Frame it receives an Rx I-PDU, with the same ids as
+# in PduR and CanIf. Signals are numbered per direction, Frame by Frame. One Rx
+# and one Tx main function, one Rx and one Tx I-PDU group, one partition.
+
+load("@PduR", "ecu_frames")
+
+FILES = ["Com_Cfg.h", "Com_Cfg.c", "Com_PBcfg.h", "Com_PBcfg.c"]
+
+# I-PDU group ids (Com_IpduGroupStart).
+RX_GROUP = 0
+TX_GROUP = 1
+
+# Runtime value buffers by C type: (name in Com's symbols, name in its macros,
+# C type, bytes per value).
+BUFFERS = {
+    "bool": ("Bool", "BOOL", "boolean", 1),
+    "8": ("8Bit", "8BIT", "uint8", 1),
+    "16": ("Bit16", "16BIT", "uint16", 2),
+    "32": ("32Bit", "32BIT", "uint32", 4),
+    "64": ("64Bit", "64BIT", "uint64", 8),
+}
+
+def _policy(objects):
+    settings = objects.get("development", [])
+    return settings[0] if settings else struct(error_detection = True, version_info_apis = False)
+
+def _buffer_kind(s):
+    if s.bits == 1 and not s.signed:
+        return "bool"
+    for width in [8, 16, 32, 64]:
+        if s.bits <= width:
+            return str(width)
+    fail("unreachable")
+
+def _com_type(s):
+    kind = _buffer_kind(s)
+    if kind == "bool":
+        return "COM_BOOLEAN"
+    return "COM_%sINT%s" % ("S" if s.signed else "U", kind)
+
+def _bits(s):
+    """Frame bit numbers of s, least significant first (as the Communication Domain)."""
+    if s.byte_order == "little":
+        return list(range(s.start_bit, s.start_bit + s.bits))
+    out = []
+    p = s.start_bit
+    for _ in range(s.bits):
+        out.append(p)
+        p = p + 1 if p % 8 != 7 else (p // 8 - 1) * 8
+    return out
+
+def _pack(f, values):
+    """The bytes of Frame f with each Signal at its value (default: init)."""
+    data = [0] * f.length
+    for s in f.signals:
+        raw = values.get(s.name, s.init) & ((1 << s.bits) - 1)
+        for i, b in enumerate(_bits(s)):
+            if (raw >> i) & 1:
+                data[b // 8] = data[b // 8] | (1 << (b % 8))
+    return data
+
+def _cycles(obj, what, ms, period):
+    if ms % period != 0:
+        error(obj, "%s (%d ms) is not a multiple of the main function period (%d ms)" % (what, ms, period))
+    n = ms // period
+    if n > 0xFFFF:
+        error(obj, "%s (%d ms) is more than 65535 main function periods" % (what, ms))
+    return n
+
+def _c_value(s, kind):
+    """The init value as Com stores it: two's complement in the buffer's width."""
+    if kind == "bool":
+        return "TRUE" if s.init else "FALSE"
+    width = int(kind)
+    raw = s.init & ((1 << width) - 1)
+    return hex(raw) + ("ULL" if width == 64 else "u")
+
+def generate(objects):
+    if "PduR" not in modules():
+        error(None, "Com sends and receives through PduR: the Application needs the PduR Module")
+    frames = ecu_frames(objects)
+    tx_frames = frames.tx if frames else []
+    rx_frames = frames.rx if frames else []
+    if frames and (not tx_frames or not rx_frames):
+        # Upstream Com does not compile without Rx or without Tx I-PDUs.
+        error(objects["implements"][0], "Com needs at least one Frame that `%s` sends and one it receives (not supported yet: an ECU that only sends or only receives)" % frames.ecu)
+    policy = _policy(objects)
+    settings = objects.get("communication", [])
+    period = settings[0].main_period_ms if settings else 10
+    receive = {r.signal: r for r in objects.get("receive", [])}
+
+    # Value buffers: Rx Signals first, then Tx Signals, by type.
+    buffers = {k: [] for k in BUFFERS}
+
+    def signal_entry(s, ipdu):
+        kind = _buffer_kind(s)
+        lsb = s.start_bit
+        pos = lsb % 8
+        entry = struct(
+            name = s.name,
+            ipdu = ipdu,
+            type = _com_type(s),
+            endianness = "COM_LITTLE_ENDIAN" if s.byte_order == "little" else "COM_BIG_ENDIAN",
+            bits = s.bits,
+            lsb_byte = lsb // 8,
+            pos_in_byte = pos,
+            byte_length = (pos + s.bits + 7) // 8,
+            buffer = BUFFERS[kind][0],
+            buffer_index = len(buffers[kind]),
+        )
+        buffers[kind].append(struct(signal = s.name, value = _c_value(s, kind)))
+        return entry
+
+    rx_signals = []
+    rx_ipdus = []
+    timeouts = []
+    offset = 0
+    for j, f in enumerate(rx_frames):
+        first = len(rx_signals)
+        first_timeout = len(timeouts)
+        for s in f.signals:
+            r = receive.get(s.name)
+            entry = signal_entry(s, j)
+            rx_signals.append(struct(
+                base = entry,
+                notify = r.notify if r else None,
+            ))
+            if r and r.timeout_ms != None:
+                timeouts.append(struct(
+                    signal = len(rx_signals) - 1,
+                    name = s.name,
+                    cycles = _cycles(r, "receive `%s`: timeout_ms" % s.name, r.timeout_ms, period),
+                    action = "COM_TIMEOUT_ACTION_REPLACE" if r.on_timeout == "init" else "COM_TIMEOUT_ACTION_NONE",
+                    notify = r.timeout_notify,
+                ))
+        own = timeouts[first_timeout:]
+        rx_ipdus.append(struct(
+            name = f.name,
+            length = f.length,
+            buffer_offset = offset,
+            signals_start = first,
+            signals_end = len(rx_signals),
+            timeout_start = first_timeout if own else None,
+            timeout_end = len(timeouts) if own else 0,
+            # I-PDU deadline monitoring: the shortest timeout of its Signals.
+            dm_cycles = min([t.cycles for t in own]) if own else 0,
+            init = _pack(f, {}),
+        ))
+        offset += f.length
+    rx_buffer_size = offset
+
+    tx_signals = []
+    tx_ipdus = []
+    periods = []
+    offset = 0
+    for i, f in enumerate(tx_frames):
+        first = len(tx_signals)
+        for s in f.signals:
+            tx_signals.append(struct(
+                base = signal_entry(s, i),
+                transfer = "COM_PENDING" if f.send == "periodic" else "COM_TRIGGERED_ON_CHANGE",
+            ))
+        mode = {
+            "periodic": "COM_TX_MODE_PERIODIC",
+            "on_change": "COM_TX_MODE_DIRECT_WITHOUT_REPETITION",
+            "mixed": "COM_TX_MODE_MIXED_WITHOUT_REPETITION",
+        }[f.send]
+        period_ref = 0
+        if f.period_ms != None:
+            period_ref = len(periods)
+            periods.append(struct(
+                frame = f.name,
+                cycles = _cycles(f, "frame `%s`: period_ms" % f.name, f.period_ms, period),
+            ))
+        tx_ipdus.append(struct(
+            name = f.name,
+            length = f.length,
+            buffer_offset = offset,
+            signals_start = first,
+            signals_end = len(tx_signals),
+            pdur_src = i,  # PduR source Pdu of the route Com -> CanIf (ecu_frames order)
+            mode = mode,
+            mode_ref = period_ref,
+            init = _pack(f, {}),
+        ))
+        offset += f.length
+    tx_buffer_size = offset
+
+    notifications = sorted({x.notify: True for x in rx_signals if x.notify}.keys())
+    timeout_notifications = sorted({t.notify: True for t in timeouts if t.notify}.keys())
+
+    context = struct(
+        dev_error_detect = policy.error_detection,
+        version_info_api = policy.version_info_apis,
+        main_period_ms = period,
+        rx_ipdus = rx_ipdus,
+        tx_ipdus = tx_ipdus,
+        rx_signals = rx_signals,
+        tx_signals = tx_signals,
+        rx_buffer_size = rx_buffer_size,
+        tx_buffer_size = tx_buffer_size,
+        buffers = [struct(
+            kind = k,
+            name = BUFFERS[k][0],
+            macro = BUFFERS[k][1],
+            c_type = BUFFERS[k][2],
+            size = len(buffers[k]),
+            bytes = len(buffers[k]) * BUFFERS[k][3],
+            values = buffers[k],
+        ) for k in ["bool", "8", "16", "32", "64"]],
+        timeouts = timeouts,
+        periods = periods,
+        signal_notification = any([x.notify != None for x in rx_signals]),
+        timeout_notification = any([t.notify != None for t in timeouts]),
+        timeout_replace = any([t.action == "COM_TIMEOUT_ACTION_REPLACE" for t in timeouts]),
+        signed = any([x.base.type.startswith("COM_SINT") for x in rx_signals + tx_signals]),
+        notifications = notifications,
+        timeout_notifications = timeout_notifications,
+        rx_group = RX_GROUP,
+        tx_group = TX_GROUP,
+    )
+    return {f: (f + ".j2", context) for f in FILES}

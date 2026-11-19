@@ -8,3 +8,6 @@ target(
     system_timer_isr_priority = 2,  # logical: 1 lowest
     fpu = False,  # C code is built soft-float
 )
+
+# The simulated CAN bus (mcal/CanSim, Can.h): one controller, its far end is the Scenario.
+can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
