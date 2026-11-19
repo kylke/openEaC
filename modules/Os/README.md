@@ -1,0 +1,23 @@
+# Os Module
+
+EasyXMen's OS kernel (`impl/RTOS/Kernel`, `impl/RTOS/Extend`) and the Ports the Targets use (`impl/RTOS/Portable/Processor/<Port>`), with the Upstream reference manual in `docs/`. `impl/` and `docs/` are copies written by `tools/gather-upstream Os`; never edit them.
+
+- Config Source built-ins: the `os` Domain (`os`, `task`, `alarm`) and the `target` Domain.
+- The Module Generator adds per core the idle task `Os_IdleTask_Core0`, the system counter `SystemTimer_Core0` and its ISR `Os_SysTimerIsr_Core0`. Single core for now.
+- A Target provides `exs::target_os` with the `EXS_OS_PORT` and `EXS_OS_OWN_SOURCES` (MCU Layer) properties; the project provides `exs::integration` (`Os_MemMap.h`, `Os_Arti.h`, `Ioc.h`).
+
+## Config Contract notes
+
+Learned by building against the kernel; none is documented upstream. The Module Generator encodes them; keep them in mind when changing templates:
+
+- The Cortex-M Port requires `ENABLE_CLONE_TECH TRUE`, which makes `Os_SCB_FA_Inf` an array of `Os_SCBType`, while `Os_TCB`, `Os_CCB`, `Os_ACB`, `Os_ECB` stay arrays of pointers.
+- `SYNC_POINTS_MAX` must be ≥ 4: StartOS uses sync points 0..3 and panics otherwise.
+- Every core needs an idle task: lowest priority (0), autostart in all modes, never terminates; its id goes in `Os_TASK_IDLE_Inf`. Task ids order: extended tasks, then basic tasks, idle last (`Os_TaskIdRange`).
+- Alarm actions are Config-generated callbacks (`Os_AlarmCfg[].AlarmCallback`), and ISR bodies are Config-generated wrappers using `OS_HAL_ISR2_PROLOGUE/EPILOGUE`, installed through `Os_IntInstall`.
+- `Os_Core_CfgData.h` is for Port sources only; including it from `Os_CfgData.h` creates an include cycle through `Os_Arch_Irq.h`.
+- Application modes are bit masks (`OSDEFAULTAPPMODE` = 0x1). Interrupt priorities are logical: 1 lowest, higher more urgent.
+- Initialize Config tables with designated initializers (`.Field = ...`): Upstream structs have `#if`-dependent fields.
+
+## Overrides
+
+Shadowed Upstream headers go in `overrides/include/` (first on the include path). List each here with the reason, so it can be reported upstream and deleted once fixed. None so far.

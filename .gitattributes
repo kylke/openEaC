@@ -1,3 +1,6 @@
 # Keep LF everywhere: generated Configs are compared byte for byte with the generator output,
 # and the dev container (Linux) reads the working tree.
 * text=auto eol=lf
+# Upstream copies are stored byte for byte as Upstream has them (adr/0004).
+modules/*/impl/** -text
+modules/*/docs/** -text

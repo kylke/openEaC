@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# OS Domain: rules between declared objects. Each test_* starts with no objects.
+
+def test_valid_declarations_pass():
+    os(startup_hook = True, tick_us = 1000)
+    task(name = "A", priority = 1, autostart = True, events = ["Ev"])
+    task(name = "B", priority = 2)
+    alarm(name = "Al", activate = "B")
+    alarm(name = "Wake", set_event = "Ev", task = "A")
+    check()
+
+def test_names_are_unique_across_tasks_alarms_and_events():
+    task(name = "A", priority = 1)
+    task(name = "A", priority = 2)
+    assert_fails(check, "name `A` already used (declared at ")
+
+def test_event_names_share_the_namespace():
+    task(name = "A", priority = 1, events = ["B"])
+    task(name = "B", priority = 2)
+    assert_fails(check, "name `B` already used")
+
+def test_an_event_is_listed_once_per_task():
+    task(name = "A", priority = 1, events = ["Ev", "Ev"])
+    assert_fails(check, "task `A` lists event `Ev` twice")
+
+def test_events_are_shared_between_tasks():
+    task(name = "A", priority = 1, events = ["Ev"])
+    task(name = "B", priority = 2, events = ["Ev"])
+    check()
+
+def test_alarm_needs_exactly_one_action():
+    assert_fails(lambda: alarm(name = "Al"), "give either activate, or set_event with task")
+    assert_fails(lambda: alarm(name = "Al", activate = "A", set_event = "Ev", task = "A"), "give either")
+    assert_fails(lambda: alarm(name = "Al", set_event = "Ev"), "alarm `Al`: set_event needs task")
+
+def test_alarm_targets_a_declared_task():
+    alarm(name = "Al", activate = "Nope")
+    assert_fails(check, "alarm `Al`: unknown task `Nope`")
+
+def test_set_event_needs_the_event_on_the_task():
+    task(name = "A", priority = 1)
+    alarm(name = "Al", set_event = "Ev", task = "A")
+    assert_fails(check, "alarm `Al`: task `A` has no event `Ev`")
+
+def test_errors_point_at_the_declaring_line():
+    task(name = "A", priority = 1)
+    task(name = "A", priority = 2)  # line 47
+    assert_fails(check, "test_os.star:47:")
+
+def test_types_are_checked_at_the_call():
+    assert_fails(lambda: task(name = "A", priority = "high"), "priority")
+
+def test_negative_values_are_rejected():
+    task(name = "A", priority = -1)
+    assert_fails(check, "task `A`: priority must not be negative")
+
+def test_os_settings_are_declared_once():
+    os()
+    os()
+    assert_fails(check, "os() called more than once")

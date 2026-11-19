@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: Apache-2.0
+# Os Module Generator (adr/0005): the EasyXMen OS share of an Application's Config.
+#
+# Reads the OS and Target Domains, adds what the kernel needs on every core (idle
+# task, system counter, the ISR driving it), checks the kernel's limits, assigns
+# ids in Config Contract order and computes every value the templates print.
+# Single core for now.
+
+IDLE_TASK = "Os_IdleTask_Core0"
+SYSTEM_COUNTER = "SystemTimer_Core0"
+TIMER_ISR = "Os_SysTimerIsr_Core0"
+GENERATED_NAMES = [IDLE_TASK, SYSTEM_COUNTER, TIMER_ISR]
+
+# Stack of the idle task, the system stack and the system timer ISR, in bytes.
+OS_STACK_SIZE = 1024
+MAX_EVENTS = 32
+DEFAULT_TICK_US = 1000
+
+# Config files with content: one template each, named <file>.j2.
+FILES = [
+    "Os_Cfg.h",
+    "Os_Cfg.c",
+    "Os_Cfg_S.h",
+    "Os_CfgData.h",
+    "Os_Core_CfgData.h",
+    "Os_Task_Cfg.h",
+    "Os_Task_Cfg.c",
+    "Os_Task_CfgData.h",
+    "Os_Event_Cfg.h",
+    "Os_Event_CfgData.h",
+    "Os_Counter_Cfg.h",
+    "Os_Counter_Cfg.c",
+    "Os_Counter_CfgData.h",
+    "Os_Alarm_Cfg.h",
+    "Os_Alarm_Cfg.c",
+    "Os_Alarm_CfgData.h",
+    "Os_Interrupt_Cfg.h",
+    "Os_Interrupt_Cfg.c",
+    "Os_Interrupt_CfgData.h",
+    "Os_Debug_Cfg.h",
+]
+
+# Headers the kernel includes for features this Config does not use.
+EMPTY_CFGDATA = [
+    "Os_Appl_CfgData.h",
+    "Os_Debug_CfgData.h",
+    "Os_Mprot_CfgData.h",
+    "Os_Osm_CfgData.h",
+    "Os_Peripheral_CfgData.h",
+    "Os_ReadyQue_CfgData.h",
+    "Os_Resource_CfgData.h",
+    "Os_ScheduleTable_CfgData.h",
+    "Os_Spinlock_CfgData.h",
+    "Os_Tprot_CfgData.h",
+    "Os_TrustedFunc_CfgData.h",
+]
+
+def _stack_words(obj, what, size):
+    if size == 0 or size % 8 != 0:
+        error(obj, "%s: stack_size must be a positive multiple of 8 bytes, got %d" % (what, size))
+    return size // 4
+
+def _events(tasks):
+    names = sorted({e: None for t in tasks for e in t.events}.keys())
+    if len(names) > MAX_EVENTS:
+        error(tasks[0], "%d events declared; this OS supports at most %d" % (len(names), MAX_EVENTS))
+    return [struct(name = n, mask = hex(1 << bit) + "U") for bit, n in enumerate(names)]
+
+def _tasks(declared):
+    for t in declared:
+        if t.priority == 0:
+            error(t, "task `%s`: priority 0 is reserved for the idle task" % t.name)
+
+    # Extended tasks, then basic tasks, then idle; by name within each group.
+    ordered = sorted(declared, key = lambda t: (0 if t.events else 1, t.name))
+    tasks = []
+    for t in ordered:
+        tasks.append(struct(
+            name = t.name,
+            kind = "extended" if t.events else "basic",
+            priority = t.priority,
+            autostart = t.autostart,
+            autostart_mode = "OSDEFAULTAPPMODE" if t.autostart else "OS_NULL_APPMODE",
+            event_mask = " | ".join(t.events) if t.events else "0U",
+            stack_words = _stack_words(t, "task `%s`" % t.name, t.stack_size),
+        ))
+    tasks.append(struct(
+        name = IDLE_TASK,
+        kind = "idle",
+        priority = 0,
+        autostart = True,
+        autostart_mode = "OS_ALL_APPMODE",
+        event_mask = "0U",
+        stack_words = OS_STACK_SIZE // 4,
+    ))
+    return [struct(id = i, **_fields(t)) for i, t in enumerate(tasks)]
+
+def _fields(s):
+    return {k: getattr(s, k) for k in dir(s)}
+
+def _ready_queue(tasks):
+    priority_max = max([t.priority for t in tasks]) + 1
+    slots = []
+    for p in range(priority_max):
+        size = max(1, len([t for t in tasks if t.priority == p]))
+        slots.append(struct(priority = p, size = size, init = ", ".join(["OS_TASK_INVALID"] * size)))
+    return priority_max, slots
+
+def _conformance(tasks):
+    extended = len([t for t in tasks if t.kind == "extended"]) > 0
+    priorities = [t.priority for t in tasks]
+    shared = len(priorities) != len({p: None for p in priorities})
+    return "OS_%s%d" % ("ECC" if extended else "BCC", 2 if shared else 1)
+
+def _alarms(declared):
+    alarms = []
+    for i, a in enumerate(sorted(declared, key = lambda a: a.name)):
+        counter = a.counter if a.counter != None else SYSTEM_COUNTER
+        if counter != SYSTEM_COUNTER:
+            error(a, "alarm `%s`: unknown counter `%s` (available: %s)" % (a.name, counter, SYSTEM_COUNTER))
+        if a.activate != None:
+            action = "(void)ActivateTask(%s);" % a.activate
+        else:
+            action = "(void)SetEvent(%s, %s);" % (a.task, a.set_event)
+        alarms.append(struct(id = i, name = a.name, counter = counter, action = action))
+    return alarms
+
+def generate(objects):
+    targets = objects.get("target", [])
+    if not targets:
+        error(None, "the Target Description does not call target()")
+    target = targets[0]
+    settings = objects.get("os", [])
+    setting = settings[0] if settings else None
+    declared_tasks = objects.get("task", [])
+    declared_alarms = objects.get("alarm", [])
+
+    # Names this Module adds share the C namespace with declared ones.
+    for o in declared_tasks + declared_alarms:
+        if o.name in GENERATED_NAMES:
+            error(o, "name `%s` already used (generated by the Os Module)" % o.name)
+    for t in declared_tasks:
+        for e in t.events:
+            if e in GENERATED_NAMES:
+                error(t, "name `%s` already used (generated by the Os Module)" % e)
+
+    tick_us = setting.tick_us if setting else DEFAULT_TICK_US
+    clock_hz = target.system_timer_clock_hz
+    if (clock_hz * tick_us) % 1000000 != 0:
+        error(setting if setting else target, "a tick of %d us is not a whole number of system timer cycles at %d Hz" % (tick_us, clock_hz))
+    if target.system_timer_isr_priority < 1:
+        error(target, "system_timer_isr_priority must be at least 1")
+
+    tasks = _tasks(declared_tasks)
+    priority_max, ready_queue = _ready_queue(tasks)
+    isrs = [struct(
+        id = 0,
+        name = TIMER_ISR,
+        body = "Os_Isr_SysTimer_Core0",
+        source = target.system_timer_irq,
+        priority = target.system_timer_isr_priority,
+        stack_words = OS_STACK_SIZE // 4,
+        counter = SYSTEM_COUNTER,
+    )]
+
+    context = struct(
+        tasks = tasks,
+        extended_task_count = len([t for t in tasks if t.kind == "extended"]),
+        idle_task = IDLE_TASK,
+        priority_max = priority_max,
+        ready_queue = ready_queue,
+        conformance = _conformance(tasks),
+        events = _events(declared_tasks),
+        events_per_task_max = max([len(t.events) for t in declared_tasks] + [0]),
+        counters = [struct(id = 0, name = SYSTEM_COUNTER, tick_ns = tick_us * 1000)],
+        alarms = _alarms(declared_alarms),
+        isrs = isrs,
+        isr2_priority_max = max([i.priority for i in isrs]),
+        hooks = struct(
+            startup = setting.startup_hook if setting else False,
+            shutdown = setting.shutdown_hook if setting else False,
+            error = setting.error_hook if setting else False,
+            pretask = setting.pretask_hook if setting else False,
+            posttask = setting.posttask_hook if setting else False,
+        ),
+        system_timer_clock_hz = clock_hz,
+        tick_us = tick_us,
+        system_timer_reload = clock_hz * tick_us // 1000000,
+        system_stack_words = OS_STACK_SIZE // 4,
+        fpu = target.fpu,
+    )
+
+    files = {f: (f + ".j2", context) for f in FILES}
+    for f in EMPTY_CFGDATA:
+        files[f] = ("empty_CfgData.h.j2", struct(guard = f[:-2].upper() + "_H"))
+    return files

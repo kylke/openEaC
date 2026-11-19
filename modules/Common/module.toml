@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# AUTOSAR common headers (Std_Types.h, ComStack_Types.h). Platform_Types.h comes from the Target.
+[module]
+name = "Common"
+
+[upstream]
+code_revision = "a226845139ee60b8a28a82b9e18d0caccc6abc31"
+code = ["BSWCode/CommonInclude"]

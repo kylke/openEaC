@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+[module]
+name = "Bfx"
+depends = ["Common"]
+
+[upstream]
+code_revision = "a226845139ee60b8a28a82b9e18d0caccc6abc31"
+code = ["BSWCode/Libraries/Bfx"]
+docs_revision = "f5d7e71e25a81490404e625ebf8a8da955a31490"
+docs = "Bfx"

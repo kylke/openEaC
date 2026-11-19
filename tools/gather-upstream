@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Copy the Upstream files a Module uses into the Module (adr/0004).
+
+    tools/gather-upstream <Module>...          copy into modules/<Module>/impl/ and docs/
+    tools/gather-upstream --check <Module>...  fail if the copies differ from Upstream
+    tools/gather-upstream --all [--check]      every Module with an [upstream] section
+
+modules/<Module>/module.toml lists what to copy:
+
+    [upstream]
+    code_revision = "<XMen/ commit>"     # the XMen/ submodule must be at this commit
+    code = ["RTOS/Kernel", ...]          # directories of XMen/, copied to impl/<same path>
+    docs_revision = "<docs/ commit>"     # optional: the docs/ submodule commit
+    docs = "Os"                          # optional: folder name in the Module Reference Manual
+
+This script is the only writer of impl/ and docs/ of an Upstream Module: never edit them.
+"""
+
+import argparse
+import filecmp
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MODULES = ROOT / "modules"
+CODE = ROOT / "XMen"
+DOCS = ROOT / "docs" / "source"
+MANUAL = "参考手册(Module Reference Manual)"
+MANUAL_IMAGES = "参考手册(Module_Reference_Manual)"
+
+
+def revision(repo: Path) -> str:
+    return subprocess.run(
+        ["git", "-c", f"safe.directory={repo}", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+
+
+def plan(module: str) -> list[tuple[Path, Path]]:
+    """(source directory, destination directory) pairs for one Module."""
+    manifest = tomllib.loads((MODULES / module / "module.toml").read_text(encoding="utf-8"))
+    upstream = manifest.get("upstream")
+    if upstream is None:
+        sys.exit(f"gather-upstream: {module} has no [upstream] section: it is not an Upstream Module")
+    pairs = []
+    for repo, key in ((CODE, "code_revision"), (ROOT / "docs", "docs_revision")):
+        wanted = upstream.get(key)
+        if wanted and revision(repo) != wanted:
+            sys.exit(
+                f"gather-upstream: {module}: {repo.name}/ is at {revision(repo)}, module.toml wants {wanted}.\n"
+                f"Check out that revision, or update {key} after reviewing the Upstream change."
+            )
+    for path in upstream.get("code", []):
+        pairs.append((CODE / path, MODULES / module / "impl" / path))
+    if docs := upstream.get("docs"):
+        pairs.append((DOCS / "sub" / MANUAL / docs, MODULES / module / "docs"))
+        images = DOCS / "_static" / MANUAL_IMAGES / docs
+        if images.is_dir():
+            pairs.append((images, MODULES / module / "docs" / "images"))
+    return pairs
+
+
+def files(directory: Path, skip: Path | None = None) -> set[Path]:
+    """Relative paths of the files under directory (not under skip)."""
+    if not directory.is_dir():
+        return set()
+    return {
+        p.relative_to(directory)
+        for p in directory.rglob("*")
+        if p.is_file() and not (skip and skip in p.parents)
+    }
+
+
+def owned_dirs(module: str) -> list[Path]:
+    return [MODULES / module / "impl", MODULES / module / "docs"]
+
+
+def check(module: str) -> list[str]:
+    problems = []
+    expected: dict[Path, Path] = {}
+    for src, dst in plan(module):
+        if not src.is_dir():
+            problems.append(f"{module}: Upstream directory missing: {src.relative_to(ROOT)}")
+            continue
+        for rel in files(src):
+            expected[dst / rel] = src / rel
+    for dst, src in sorted(expected.items()):
+        if not dst.is_file():
+            problems.append(f"missing: {dst.relative_to(ROOT)}")
+        elif not filecmp.cmp(src, dst, shallow=False):
+            problems.append(f"differs: {dst.relative_to(ROOT)}")
+    for owned in owned_dirs(module):
+        for rel in sorted(files(owned)):
+            if owned / rel not in expected:
+                problems.append(f"not from Upstream: {(owned / rel).relative_to(ROOT)}")
+    return problems
+
+
+def gather(module: str) -> None:
+    pairs = plan(module)
+    for owned in owned_dirs(module):
+        shutil.rmtree(owned, ignore_errors=True)
+    for src, dst in pairs:
+        if not src.is_dir():
+            sys.exit(f"gather-upstream: {module}: Upstream directory missing: {src.relative_to(ROOT)}")
+        for rel in files(src):
+            (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src / rel, dst / rel)
+    print(f"gather-upstream: {module}: copied {sum(len(files(s)) for s, _ in pairs)} files")
+
+
+def upstream_modules() -> list[str]:
+    return sorted(
+        d.name for d in MODULES.iterdir()
+        if (d / "module.toml").is_file()
+        and "upstream" in tomllib.loads((d / "module.toml").read_text(encoding="utf-8"))
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("modules", nargs="*")
+    parser.add_argument("--check", action="store_true", help="only compare, change nothing")
+    parser.add_argument("--all", action="store_true", help="every Module with an [upstream] section")
+    args = parser.parse_args()
+    modules = upstream_modules() if args.all else args.modules
+    if not modules:
+        parser.error("name at least one Module, or --all")
+    if args.check:
+        problems = [p for m in modules for p in check(m)]
+        for p in problems:
+            print(f"  {p}", file=sys.stderr)
+        if problems:
+            print("gather-upstream: copies differ from Upstream (rerun tools/gather-upstream)", file=sys.stderr)
+            return 1
+        print(f"gather-upstream: {', '.join(modules)} match Upstream")
+        return 0
+    for m in modules:
+        gather(m)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

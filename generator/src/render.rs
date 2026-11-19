@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Renders what Module Generators ask for, and writes or checks the Config
+//! directory (`generated/config/`), which the Config Generator owns as a whole:
+//! one subdirectory per Module.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use minijinja::{Environment, Value};
+
+use crate::engine::{FileRequest, ModuleInfo};
+
+/// Rendered files: relative path (`<Module>/<file>`) -> contents.
+pub type Files = BTreeMap<PathBuf, String>;
+
+/// `{{ name | ljust(width) }}`: pads to a column width.
+fn ljust(s: String, width: usize) -> String {
+    format!("{s:width$}")
+}
+
+/// `{{ objects | name_width }}`: length of the longest `.name`, to align columns.
+fn name_width(objects: Value) -> Result<usize, minijinja::Error> {
+    let mut width = 0;
+    for o in objects.try_iter()? {
+        width = width.max(o.get_attr("name")?.as_str().map_or(0, str::len));
+    }
+    Ok(width)
+}
+
+fn environment(templates: &Path) -> Environment<'static> {
+    let mut env = Environment::new();
+    env.set_keep_trailing_newline(true);
+    env.set_trim_blocks(true);
+    env.set_lstrip_blocks(true);
+    env.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
+    env.add_filter("ljust", ljust);
+    env.add_filter("name_width", name_width);
+    env.set_loader(minijinja::path_loader(templates));
+    env
+}
+
+/// JSON to a template value. Not through serde: with serde_json's arbitrary_precision
+/// (enabled by a dependency) numbers would serialize as wrapper objects.
+fn template_value(v: &serde_json::Value) -> Value {
+    match v {
+        serde_json::Value::Null => Value::from(()),
+        serde_json::Value::Bool(b) => Value::from(*b),
+        serde_json::Value::Number(n) => match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => Value::from(i),
+            (None, Some(u)) => Value::from(u),
+            _ => Value::from(n.as_f64().unwrap_or(f64::NAN)),
+        },
+        serde_json::Value::String(s) => Value::from(s.as_str()),
+        serde_json::Value::Array(a) => Value::from(a.iter().map(template_value).collect::<Vec<_>>()),
+        serde_json::Value::Object(m) => {
+            Value::from(m.iter().map(|(k, v)| (k.clone(), template_value(v))).collect::<BTreeMap<_, _>>())
+        }
+    }
+}
+
+/// Renders every Module's files. `sources` names the input files in every header.
+pub fn render(
+    modules: &[ModuleInfo],
+    requests: &BTreeMap<String, BTreeMap<String, FileRequest>>,
+    sources: &str,
+) -> Result<Files> {
+    let mut files = Files::new();
+    for module in modules {
+        let env = environment(&module.templates_dir());
+        for (file, request) in requests.get(&module.name).into_iter().flatten() {
+            let ctx = minijinja::context! { sources => sources, ..template_value(&request.context) };
+            let text = env
+                .get_template(&request.template)
+                .and_then(|t| t.render(ctx))
+                .with_context(|| format!("Module {}: rendering {file} from {}", module.name, request.template))?;
+            files.insert(Path::new(&module.name).join(file), text);
+        }
+    }
+    Ok(files)
+}
+
+/// Every file under `dir`, as relative paths.
+fn existing(dir: &Path) -> Result<Files> {
+    fn walk(root: &Path, dir: &Path, files: &mut Files) -> Result<()> {
+        for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+            let path = entry?.path();
+            if path.is_dir() {
+                walk(root, &path, files)?;
+            } else {
+                let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+                files.insert(path.strip_prefix(root).expect("under root").to_path_buf(), text);
+            }
+        }
+        Ok(())
+    }
+    let mut files = Files::new();
+    if dir.exists() {
+        walk(dir, dir, &mut files)?;
+    }
+    Ok(files)
+}
+
+/// Differences between the rendered Config and the directory, one line per file.
+pub fn check(files: &Files, dir: &Path) -> Result<Vec<String>> {
+    let on_disk = existing(dir)?;
+    let mut problems = Vec::new();
+    for (name, text) in files {
+        match on_disk.get(name) {
+            None => problems.push(format!("missing: {}", name.display())),
+            Some(old) if old != text => problems.push(format!("differs: {}", name.display())),
+            Some(_) => {}
+        }
+    }
+    for name in on_disk.keys().filter(|n| !files.contains_key(*n)) {
+        problems.push(format!("not generated: {}", name.display()));
+    }
+    Ok(problems)
+}
+
+/// Makes the directory hold exactly the rendered files. Unchanged files are left
+/// untouched, so the build does not recompile them; empty directories are removed.
+pub fn write(files: &Files, dir: &Path) -> Result<()> {
+    let on_disk = existing(dir)?;
+    for (name, text) in files {
+        if on_disk.get(name) != Some(text) {
+            let path = dir.join(name);
+            std::fs::create_dir_all(path.parent().expect("file has a parent"))?;
+            std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+        }
+    }
+    for name in on_disk.keys().filter(|n| !files.contains_key(*n)) {
+        let path = dir.join(name);
+        std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+        if let Some(parent) = path.parent() {
+            // Only succeeds when the Module's directory is now empty.
+            let _ = std::fs::remove_dir(parent);
+        }
+    }
+    Ok(())
+}
