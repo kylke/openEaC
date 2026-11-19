@@ -5,8 +5,12 @@ A test and integration environment that builds the EasyXMen OS (and later BSW mo
 ## Sources
 
 **Upstream**:
-The EasyXMen code and documentation repositories, consumed read-only at a pinned revision.
+The EasyXMen code and documentation repositories, used read-only at a pinned revision; Modules hold copies of the parts they use.
 _Avoid_: vendor code, XMen tree, core
+
+**Module**:
+One Upstream OS or BSW module (Os, Det, Com…) packaged in this project as a single folder: the Upstream sources and documentation it uses, its Config Source built-ins, its templates and its build file.
+_Avoid_: component, package, plugin, BSW (when the folder is meant)
 
 **Port**:
 The upstream, processor-architecture-specific part of the OS (context switch, interrupt entry, MPU), e.g. the Cortex-M port.
@@ -17,6 +21,10 @@ The board/chip-specific part of the OS adaptation (interrupt controller, system 
 _Avoid_: BSP, board support
 
 ## Running
+
+**Test Bed**:
+The emulated project that builds Applications from Modules on Targets, to prove the Modules work in a real integration.
+_Avoid_: PoC, demo, example project
 
 **Target**:
 A specific emulated (or, later, physical) board with its CPU and memory map that an Application is built for, e.g. QEMU `mps2-an386`.
@@ -36,6 +44,10 @@ _Avoid_: test case, test app
 The project-owned, human-written description of one Application's objects (tasks, Signals, Frames, DIDs…), in domain terms rather than per-module AUTOSAR parameters; the input from which its Config is produced.
 _Avoid_: config model, config code, ARXML, ECUC
 
+**Domain**:
+A group of related Config Source built-ins (e.g. OS: tasks and alarms; Communication: buses, ECUs, Frames, Signals) and the rules between the objects they declare, independent of any Module; several Module Generators may read the same Domain.
+_Avoid_: module (when the built-ins are meant), layer, plugin
+
 **Target Description**:
 The facts a Target contributes to every Config built for it (cores, timer frequency, interrupt sources, controllers), so a Config Source names them instead of hard-coding them.
 _Avoid_: board config, BSP config
@@ -43,6 +55,10 @@ _Avoid_: board config, BSP config
 **Config Generator**:
 The project-owned tool that turns a Config Source into a Config; it reads no ARXML.
 _Avoid_: configurator (that word refers to iSoft's ORIENTAIS tool), AUTOSAR generator
+
+**Module Generator**:
+The part of a Module that the Config Generator runs to produce that Module's share of a Config: its checks, derived values and templates.
+_Avoid_: plugin, config folder
 
 **Config**:
 The C files that describe one Application's OS and BSW objects to the Upstream code it is compiled with.

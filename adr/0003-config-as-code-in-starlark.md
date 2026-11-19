@@ -1,3 +1,7 @@
+---
+status: accepted, amended by ADR-0005 (built-ins and Module logic move out of the generator)
+---
+
 # Config as code: Starlark Config Source, Rust Config Generator
 
 Each Application's Config is generated from a Config Source written in Starlark (`apps/<name>/config.star`, loading a shared Network Description and the Target Description), evaluated by a project-owned Rust Config Generator that validates it and emits the C files of the Config Contract. We do not use ARXML, the ECUC model or AUTOSAR parameter names: the Config Source speaks in domain terms (tasks, Frames, Signals, DIDs), and the Config Generator derives the per-module tables and assigns every handle id (by name, in a stable order). Generated Configs are committed, and a check fails the build when they drift from their Config Source.
