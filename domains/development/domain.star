@@ -29,17 +29,6 @@ def error_hook(*, function: str, reports: list[str] = REPORTS):
     unless a hook returns E_NOT_OK."""
     declare("error_hook", function = function, reports = reports)
 
-_FIRST = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
-_REST = _FIRST + "0123456789"
-
-def _is_c_identifier(name):
-    if name == "" or name[0] not in _FIRST:
-        return False
-    for c in name.elems():
-        if c not in _REST:
-            return False
-    return True
-
 def _check(objects):
     settings = objects.get("development", [])
     hooks = objects.get("error_hook", [])
@@ -47,12 +36,12 @@ def _check(objects):
     if len(settings) > 1:
         error(settings[1], "development() called more than once")
     for s in settings:
-        if s.halt != None and not _is_c_identifier(s.halt):
+        if s.halt != None and not is_c_identifier(s.halt):
             error(s, "halt `%s` is not a C function name" % s.halt)
 
     hooked_at = {}
     for h in hooks:
-        if not _is_c_identifier(h.function):
+        if not is_c_identifier(h.function):
             error(h, "error_hook `%s` is not a C function name" % h.function)
         if h.function in hooked_at:
             error(h, "error_hook `%s` already declared (at %s)" % (h.function, hooked_at[h.function]))

@@ -44,6 +44,14 @@ def _com_type(s):
         return "COM_BOOLEAN"
     return "COM_%sINT%s" % ("S" if s.signed else "U", kind)
 
+def _mask(bits):
+    """The bits lowest bits set. Not (1 << bits) - 1: starlark-rust gives a negative
+    number when a shift result falls between 2^31 and 2^32."""
+    value = 1
+    for _ in range(bits):
+        value = value * 2
+    return value - 1
+
 def _bits(s):
     """Frame bit numbers of s, least significant first (as the Communication Domain)."""
     if s.byte_order == "little":
@@ -59,7 +67,7 @@ def _pack(f, values):
     """The bytes of Frame f with each Signal at its value (default: init)."""
     data = [0] * f.length
     for s in f.signals:
-        raw = values.get(s.name, s.init) & ((1 << s.bits) - 1)
+        raw = values.get(s.name, s.init) & _mask(s.bits)
         for i, b in enumerate(_bits(s)):
             if (raw >> i) & 1:
                 data[b // 8] = data[b // 8] | (1 << (b % 8))
@@ -78,7 +86,7 @@ def _c_value(s, kind):
     if kind == "bool":
         return "TRUE" if s.init else "FALSE"
     width = int(kind)
-    raw = s.init & ((1 << width) - 1)
+    raw = s.init & _mask(width)
     return hex(raw) + ("ULL" if width == 64 else "u")
 
 def generate(objects):

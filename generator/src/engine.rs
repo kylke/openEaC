@@ -124,8 +124,7 @@ fn user_location(eval: &Evaluator) -> String {
         .rev()
         .filter_map(|f| f.location.as_ref())
         .find(|l| !library.contains(l.filename()))
-        .map(|l| l.to_string())
-        .unwrap_or_else(|| "<generator>".into())
+        .map_or_else(|| "<generator>".into(), ToString::to_string)
 }
 
 fn report(eval: &Evaluator, message: String) -> anyhow::Error {
@@ -167,7 +166,8 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
         let location = if at.is_none() {
             user_location(eval)
         } else {
-            at.get_attr("location", eval.heap()).map_err(|e| anyhow!("{e}"))?
+            at.get_attr("location", eval.heap())
+                .map_err(|e| anyhow!("{e}"))?
                 .and_then(|l| l.unpack_str().map(str::to_string))
                 .unwrap_or_else(|| "<unknown>".into())
         };
@@ -185,9 +185,22 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
         Ok(engine(eval).modules.keys().cloned().collect())
     }
 
-    /// Hexadecimal literal without suffix, e.g. `hex(16)` == `"0x10"`.
-    fn hex(#[starlark(require = pos)] value: i32) -> anyhow::Result<String> {
-        Ok(format!("{value:#x}"))
+    /// Hexadecimal literal without suffix, e.g. `hex(16)` == `"0x10"`, for any
+    /// non-negative integer (a 64-bit value included).
+    fn hex<'v>(#[starlark(require = pos)] value: Value<'v>) -> anyhow::Result<String> {
+        let number = (value.get_type() == "int").then(|| value.to_repr().parse::<u128>().ok()).flatten();
+        let Some(number) = number else {
+            bail!("hex() needs a non-negative integer, got {}", value.to_repr());
+        };
+        Ok(format!("{number:#x}"))
+    }
+
+    /// Whether `name` is a C identifier (letters, digits, `_`; not starting with a
+    /// digit), the form of every name a Config turns into a symbol.
+    fn is_c_identifier(#[starlark(require = pos)] name: &str) -> anyhow::Result<bool> {
+        let mut chars = name.chars();
+        let first_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+        Ok(first_ok && chars.all(|c| c.is_ascii_alphanumeric() || c == '_'))
     }
 }
 
@@ -421,7 +434,9 @@ impl Engine {
     /// Runs every Domain's `_check(objects)`.
     fn run_checks(&self) -> Result<()> {
         for (name, domain) in &self.domains {
-            let Ok((check, _)) = domain.get_any_visibility("_check") else { continue };
+            let Ok((check, _)) = domain.get_any_visibility("_check") else {
+                continue;
+            };
             self.call_with_objects(&check).map_err(|e| match self.reported.borrow().as_ref() {
                 Some(m) => anyhow!("{m}"),
                 None => e.context(format!("checks of Domain {name}")),

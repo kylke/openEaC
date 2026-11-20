@@ -10,8 +10,8 @@ Needs `git` and rootless `podman`. Everything else runs in a container.
 On Windows, use WSL: install podman inside the WSL distribution and run `tools/dev` from a WSL shell.
 
 ```
-git clone --recurse-submodules <this repo>
-cd easyxmen-sim/sim
+git clone --recurse-submodules https://github.com/kylke/openEaC.git
+cd openEaC/sim
 ../tools/dev cmake --workflow --preset mps2-an386
 ```
 

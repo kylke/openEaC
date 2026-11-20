@@ -50,6 +50,8 @@ def _check(objects):
     for c in controllers:
         if c.role == "config":
             error(c, "can_controller() belongs in the Target Description, not in a Config Source")
+        if not is_c_identifier(c.name):
+            error(c, "can_controller `%s`: the name must be a C identifier" % c.name)
         if c.name in seen:
             error(c, "can_controller `%s` already declared (at %s)" % (c.name, seen[c.name]))
         seen[c.name] = c.location
@@ -69,7 +71,7 @@ def _check(objects):
             error(t, "target() belongs in the Target Description, not in a Config Source")
         if t.system_timer_clock_hz <= 0:
             error(t, "system_timer_clock_hz must be positive, got %d" % t.system_timer_clock_hz)
-        if t.system_timer_isr_priority < 0:
-            error(t, "system_timer_isr_priority must not be negative")
+        if t.system_timer_isr_priority < 1:
+            error(t, "system_timer_isr_priority must be at least 1")
     if len(targets) > 1:
         error(targets[1], "target() called more than once")

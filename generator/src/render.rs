@@ -40,7 +40,7 @@ fn environment(templates: &Path) -> Environment<'static> {
     env
 }
 
-/// JSON to a template value. Not through serde: with serde_json's arbitrary_precision
+/// JSON to a template value. Not through serde: with `serde_json`'s `arbitrary_precision`
 /// (enabled by a dependency) numbers would serialize as wrapper objects.
 fn template_value(v: &serde_json::Value) -> Value {
     match v {

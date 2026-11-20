@@ -35,6 +35,12 @@ def test_event_masks_are_assigned_by_name_and_shared_between_tasks():
     assert_eq(ctx["tasks"][0]["event_mask"], "EvZ | EvA")
     assert_eq(ctx["events_per_task_max"], 2)
 
+def test_the_32nd_event_gets_the_top_bit():
+    _target()
+    names = ["Ev%d" % (100 + i) for i in range(32)]
+    task(name = "A", priority = 1, events = names)
+    assert_eq(_context()["events"][-1]["mask"], "0x80000000U")
+
 def test_ready_queue_has_one_slot_per_priority_and_conformance_follows():
     _target()
     task(name = "A", priority = 2, events = ["Ev"])

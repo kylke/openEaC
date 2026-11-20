@@ -15,4 +15,4 @@ Each Module (`modules/<Name>/`) is self-contained: it holds a copy of the Upstre
 
 - Upstream's LGPL-2.1 files now sit inside our tree (in `impl/`, `docs/` and `overrides/` of each Module); project-owned files stay Apache-2.0.
 - An Upstream bump is a large but mechanical diff: update the submodule, rerun the script.
-- A Module we write ourselves (no `[upstream]` section in `module.toml`, e.g. a loopback driver) keeps its own code in `impl/`.
+- A Module we write ourselves (no `[upstream]` section in `module.toml`) keeps its own code in `impl/`. Drivers are not Modules: they belong to the Target (ADR-0007).

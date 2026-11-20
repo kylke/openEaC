@@ -79,6 +79,23 @@ def test_value_buffers_hold_rx_then_tx_signals_by_type():
     assert_eq(buffers["bool"], [("Open", "TRUE")])
     assert_eq(buffers["64"], [("Clock", "0x0ULL")])
 
+def test_init_values_use_the_whole_buffer_width():
+    net = network(buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
+        frame(name = "Wide", bus = "Body", id = 0x120, sender = "Door", period_ms = 100, signals = [
+            signal(name = "Max", start_bit = 0, bits = 32, init = 0xFFFFFFFF),
+            signal(name = "Neg", start_bit = 32, bits = 32, signed = True, init = -1),
+        ]),
+        frame(name = "Clock", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 50, signals = [
+            signal(name = "Top", start_bit = 0, bits = 64, init = 0x8000000000000000, receivers = ["Door"]),
+        ]),
+    ])
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    implements(network = net, ecu = "Door", buses = {"Body": "CAN0"})
+    ctx = _context()
+    buffers = {b["kind"]: [(v["signal"], v["value"]) for v in b["values"]] for b in ctx["buffers"]}
+    assert_eq(buffers["32"], [("Max", "0xffffffffu"), ("Neg", "0xffffffffu")])
+    assert_eq(buffers["64"], [("Top", "0x8000000000000000ULL")])
+
 def test_send_modes_map_to_tx_modes_and_transfer_properties():
     _network()
     ctx = _context()

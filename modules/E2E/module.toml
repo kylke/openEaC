@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 [module]
 name = "E2E"
-depends = ["Common"]
+# E2E.h includes Crc.h.
+depends = ["Common", "Crc"]
 
 [upstream]
 code_revision = "a226845139ee60b8a28a82b9e18d0caccc6abc31"

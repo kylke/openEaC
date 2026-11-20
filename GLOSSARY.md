@@ -1,6 +1,6 @@
 # EasyXMen Sim
 
-A test and integration environment that builds the EasyXMen OS (and later BSW modules) for emulated hardware, so it can be run and tested on a developer laptop.
+A test and integration environment that builds the EasyXMen OS and BSW modules for emulated hardware, so ECUs can be run and tested on a developer laptop.
 
 ## Sources
 
@@ -80,10 +80,6 @@ _Avoid_: cfg, settings
 The file names, symbols and semantics that a Config must provide for the Upstream code to build and behave correctly; the interface the Config Generator must honour.
 _Avoid_: config API, config format
 
-**Stub Config**:
-A hand-written Config that honours the Config Contract, used where the Config Generator does not yet produce one.
-_Avoid_: fake config, dummy config
-
 ## Network
 
 **Network Description**:
@@ -114,4 +110,4 @@ _Avoid_: residual bus, restbus, peer
 
 **Integration Glue**:
 Project-owned files that Upstream expects to exist but that belong to neither a Config nor a Target, such as the OS memory-mapping and tracing headers.
-_Avoid_: shims, stubs (a Stub Config is a different thing)
+_Avoid_: shims, stubs

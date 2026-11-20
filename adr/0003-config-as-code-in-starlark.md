@@ -1,5 +1,5 @@
 ---
-status: accepted, amended by ADR-0005 (built-ins and Module logic move out of the generator)
+status: accepted, amended by ADR-0005 (built-ins and Module logic move out of the generator) and ADR-0006 (no escape hatch: a parameter the domain model does not cover is "not supported yet")
 ---
 
 # Config as code: Starlark Config Source, Rust Config Generator

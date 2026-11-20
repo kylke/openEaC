@@ -81,6 +81,13 @@ def test_signals_do_not_overlap():
 def test_init_fits_in_the_signal():
     assert_fails(lambda: signal(name = "Small", start_bit = 8, bits = 3, signed = True, init = 4), "signal `Small`: init 4 does not fit in 3 signed bits")
 
+def test_init_range_holds_at_31_and_32_bits():
+    # starlark-rust gives 1 << 31 == -2147483648: the range must not use shifts.
+    signal(name = "S32", start_bit = 0, bits = 32, signed = True, init = -2147483648)
+    signal(name = "U31", start_bit = 0, bits = 31, init = 2147483647)
+    signal(name = "U32", start_bit = 0, bits = 32, init = 4294967295)
+    assert_fails(lambda: signal(name = "Over", start_bit = 0, bits = 32, signed = True, init = 2147483648), "signal `Over`: init 2147483648 does not fit in 32 signed bits")
+
 def test_receivers_are_known_ecus_other_than_the_sender():
     echo = signal(name = "Echo", start_bit = 8, bits = 1, receivers = ["Bcm"])
     assert_fails(lambda: _network([_command([echo])]), "signal `Echo`: `Bcm` sends frame `BcmCommand`, it cannot also receive it")

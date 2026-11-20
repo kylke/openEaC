@@ -71,19 +71,8 @@ def communication(*, main_period_ms: int = 10):
     period and timeout must be a multiple of it."""
     declare("communication", main_period_ms = main_period_ms)
 
-_FIRST = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
-_REST = _FIRST + "0123456789"
-
-def _is_c_identifier(name):
-    if name == "" or name[0] not in _FIRST:
-        return False
-    for c in name.elems():
-        if c not in _REST:
-            return False
-    return True
-
 def _check_function(obj, what, name):
-    if name != None and not _is_c_identifier(name):
+    if name != None and not is_c_identifier(name):
         error(obj, "%s `%s` is not a C function name" % (what, name))
 
 def _check(objects):

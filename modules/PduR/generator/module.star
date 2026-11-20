@@ -105,6 +105,5 @@ def generate(objects):
         version_info_api = policy.version_info_apis,
         modules = [UPPER, LOWER],
         routes = routes,
-        tx_count = len(tx),
     )
     return {f: (f + ".j2", context) for f in FILES}

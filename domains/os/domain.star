@@ -82,6 +82,8 @@ def _check(objects):
     declared_at = {}
 
     def claim(name, obj):
+        if not is_c_identifier(name):
+            error(obj, "name `%s` is not a C identifier" % name)
         if name in declared_at:
             error(obj, "name `%s` already used (declared at %s)" % (name, declared_at[name]))
         declared_at[name] = obj.location

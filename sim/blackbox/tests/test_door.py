@@ -2,6 +2,8 @@
 """The Door ECU (sim/apps/door) seen from its bus and console only."""
 import time
 
+from harness import decode
+
 PERIOD_US = 100_000
 TOLERANCE_US = 1_000  # task scheduling in the ECU, not host jitter: times are ECU times
 
@@ -26,8 +28,6 @@ def test_door_status_every_100_ms_of_ecu_time(door, body):
 
 
 def test_door_status_initial_values(door, body):
-    from harness import decode
-
     first = frames(door, "DoorStatus", body, count=1)[0]
     assert decode(body.frames["DoorStatus"], first.data) == {
         "DoorOpen": 0, "DoorLocked": 1, "DoorAngle": 0x123, "DoorTemp": 21,
@@ -35,8 +35,6 @@ def test_door_status_initial_values(door, body):
 
 
 def test_door_window_is_sent_once_when_it_changes(door, body):
-    from harness import decode
-
     window = frames(door, "DoorWindow", body, seconds=1.6)
     assert len(window) == 1
     assert abs(window[0].time_us - 1_000_000) <= 20_000
@@ -44,8 +42,6 @@ def test_door_window_is_sent_once_when_it_changes(door, body):
 
 
 def test_lock_request_drives_door_locked(door, body, bcm):
-    from harness import decode
-
     def door_locked():
         f = frames(door, "DoorStatus", body, count=1)[0]
         return decode(body.frames["DoorStatus"], f.data)["DoorLocked"]

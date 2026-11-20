@@ -58,3 +58,7 @@ def test_os_settings_are_declared_once():
     os()
     os()
     assert_fails(check, "os() called more than once")
+
+def test_names_are_c_identifiers():
+    task(name = "A", priority = 1, events = ["Ev-1"])
+    assert_fails(check, "name `Ev-1` is not a C identifier")

@@ -41,6 +41,15 @@ def _name(kind, name):
     if not _is_c_identifier(name):
         fail("%s `%s`: the name must be a C identifier" % (kind, name))
 
+def _pow2(n):
+    """2 to the power n. Not 1 << n: starlark-rust, the engine of the Config
+    Generator and of starlark-pyo3, gives a negative number when a shift result
+    falls between 2^31 and 2^32 (1 << 31 == -2147483648)."""
+    value = 1
+    for _ in range(n):
+        value = value * 2
+    return value
+
 def _int(what, value):
     if type(value) != "int":
         fail("%s must be an integer, got %r" % (what, value))
@@ -84,8 +93,8 @@ def signal(*, name, start_bit, bits, receivers = [], byte_order = "little", sign
         fail("signal `%s`: a 1-bit signal cannot be signed" % name)
     if start_bit < 0:
         fail("signal `%s`: start_bit must not be negative" % name)
-    low = -(1 << (bits - 1)) if signed else 0
-    high = (1 << (bits - 1)) - 1 if signed else (1 << bits) - 1
+    low = -_pow2(bits - 1) if signed else 0
+    high = _pow2(bits - 1) - 1 if signed else _pow2(bits) - 1
     if init < low or init > high:
         fail("signal `%s`: init %d does not fit in %d %s bits" % (name, init, bits, "signed" if signed else "unsigned"))
     if type(receivers) != "list":
