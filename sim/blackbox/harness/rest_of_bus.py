@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Rest of Bus: the ECUs of a network other than the one under test, sending
+their Frames as the Network Description says (host clock)."""
+import threading
+import time
+
+from .codec import encode
+
+
+class RestOfBus:
+    """Sends every Frame that an ECU other than `ecu` sends on the buses in
+    channels (bus name -> BusChannel): periodic and mixed Frames every period_ms,
+    on-change and mixed Frames when a Signal changes value (set())."""
+
+    def __init__(self, network, ecu, channels):
+        self.network = network
+        self.channels = channels
+        self.frames = [f for f in network.frames.values() if f["sender"] != ecu and f["bus"] in channels]
+        self.values = {s["name"]: s["init"] for f in self.frames for s in f["signals"]}
+        self.silent = set()  # ECU names
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = None
+
+    def set(self, **values):
+        """Writes Signal values; on-change and mixed Frames go out when one changes."""
+        changed = set()
+        with self._lock:
+            for name, value in values.items():
+                if name not in self.values:
+                    raise KeyError(f"{name} is not a Signal sent by the Rest of Bus")
+                if self.values[name] != value:
+                    changed.add(self.network.frame_of[name]["name"])
+                self.values[name] = value
+        for f in self.frames:
+            if f["name"] in changed and f["send"] in ("on_change", "mixed"):
+                self._send(f)
+
+    def silence(self, ecu):
+        self.silent.add(ecu)
+
+    def resume(self, ecu):
+        self.silent.discard(ecu)
+
+    def _send(self, f):
+        if f["sender"] in self.silent:
+            return
+        with self._lock:
+            data = encode(f, {s["name"]: self.values[s["name"]] for s in f["signals"]})
+        self.channels[f["bus"]].send(f["id"], data)
+
+    def _run(self):
+        start = time.monotonic()
+        periodic = [f for f in self.frames if f["send"] in ("periodic", "mixed")]
+        due = {f["name"]: start for f in periodic}
+        while not self._stop.is_set():
+            now = time.monotonic()
+            for f in periodic:
+                if now >= due[f["name"]]:
+                    self._send(f)
+                    due[f["name"]] += f["period_ms"] / 1000.0
+            next_due = min(due.values(), default=now + 0.1)
+            self._stop.wait(max(0.0, next_due - time.monotonic()))
+
+    def start(self):
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+        return self
+
+    def stop(self):
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()

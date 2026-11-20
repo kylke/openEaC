@@ -38,3 +38,6 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME upstream-copies-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/gather-upstream" --all --check)
 set_tests_properties(upstream-copies-up-to-date PROPERTIES LABELS "modules")
+
+# Black-box Tests of the ECU Applications (adr/0008).
+add_subdirectory(blackbox)
