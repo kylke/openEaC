@@ -8,7 +8,7 @@ The communication stack calls in both directions: Com calls PduR to transmit, Pd
 
 So a Module's `module.toml` may list `uses = [...]` besides `depends`: a used Module is linked with this one only when the Application has it, and the Module Generator learns which ones are there through `modules()`. PduR uses Com and CanIf; Com and CanIf depend on PduR. Cycles between the per-Application libraries are left to the linker.
 
-Drivers (MCAL) belong to the Target, not to a Module: Upstream ships none, and they depend on the board. A Target provides each one as a CMake target (`exs::target_can`: `Can.h`, `Can_GeneralTypes.h`, sources in `EXS_CAN_SOURCES`), like the Port and MCU Layer of `exs::target_os`, and the Target Description names what Configs refer to (`can_controller`). A driver that includes a Module's callback headers is compiled into that Module's library, per Application (`exs_module_CanIf_setup`). On emulated Targets the driver simulates the bus, and its far end is the Scenario.
+Drivers (MCAL) belong to the Target, not to a Module: Upstream ships none, and they depend on the board. A Target provides each one as a CMake target (`exs::target_can`: `Can.h`, `Can_GeneralTypes.h`, sources in `EXS_CAN_SOURCES`), like the Port and MCU Layer of `exs::target_os`, and the Target Description names what Configs refer to (`can_controller`). A driver that includes a Module's callback headers is compiled into that Module's library, per Application (`exs_module_CanIf_setup`). On emulated Targets the driver simulates the bus, and its far end is the Scenario, or a Bus Channel out of the emulator for an ECU Application (ADR-0008).
 
 ## Considered Options
 

@@ -52,6 +52,16 @@ function(exs_add_application name)
         set_tests_properties(config-${name}-up-to-date PROPERTIES TIMEOUT 900 LABELS "config")
     endif()
 
+    # Its kind picks the far end of its buses (adr/0008): inside the ELF for a
+    # Scenario, Bus Channels out of the emulator for an ECU Application.
+    if(ARG_SCENARIO)
+        set_property(GLOBAL PROPERTY EXS_APPLICATION_${name}_KIND SCENARIO)
+        set(emulator ${EXS_TARGET_EMULATOR})
+    else()
+        set_property(GLOBAL PROPERTY EXS_APPLICATION_${name}_KIND ECU)
+        exs_target_ecu_emulator(emulator "${CMAKE_CURRENT_BINARY_DIR}/${name}")
+    endif()
+
     exs_module_libraries(module_libs ${name} "${config_dir}" ${ARG_MODULES})
 
     add_executable(${name} ${ARG_SOURCES})
@@ -68,14 +78,14 @@ function(exs_add_application name)
         VERBATIM)
 
     add_custom_target(run-${name}
-        COMMAND ${EXS_TARGET_EMULATOR} -kernel "$<TARGET_FILE:${name}>"
+        COMMAND ${emulator} -kernel "$<TARGET_FILE:${name}>"
         DEPENDS ${name}
         USES_TERMINAL
         COMMENT "Running ${name} on ${EXS_TARGET}")
 
     # Debug script: emulator paused with a gdb server, console output on the
     # terminal, gdb attached in the foreground.
-    list(JOIN EXS_TARGET_EMULATOR " " emulator_cmd)
+    list(JOIN emulator " " emulator_cmd)
     file(GENERATE
         OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}-debug"
         CONTENT "#!/bin/sh

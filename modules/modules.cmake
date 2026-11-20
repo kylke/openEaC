@@ -153,7 +153,7 @@ function(_exs_module_build lib name app config_dir)
 
     # A Module can finish its library itself (e.g. Os adds the Target's Port).
     if(COMMAND exs_module_${name}_setup)
-        cmake_language(CALL exs_module_${name}_setup ${lib})
+        cmake_language(CALL exs_module_${name}_setup ${lib} ${app})
     endif()
 endfunction()
 

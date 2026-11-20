@@ -6,7 +6,8 @@
 #   exs::target_os       OS adaptation for the Os Module: which Upstream Port, and the MCU Layer
 #   exs::target_runtime  startup, linker script, console and exit (Target.h)
 #   exs::target_can      CAN driver for the CanIf Module: the simulated bus (Can.h, CanSim.h)
-#   EXS_TARGET_EMULATOR  command line that runs an ELF when followed by -kernel <elf>
+#   EXS_TARGET_EMULATOR  command line that runs a Scenario's ELF when followed by -kernel <elf>
+#   exs_target_ecu_emulator()  command line that runs an ECU Application (Bus Channels)
 
 set(EXS_TARGET_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
@@ -43,14 +44,17 @@ set_target_properties(exs_target_os PROPERTIES
     EXS_OS_OWN_SOURCES "${mcu_sources}"
 )
 
-# ---- CAN driver: the simulated bus, whose far end is the Scenario -------------
-# Compiled with CanIf, per Application (see modules/CanIf/CanIf.cmake).
+# ---- CAN driver: a simulated controller and the far end of its bus -----------
+# Compiled with CanIf, per Application (see modules/CanIf/CanIf.cmake), with the
+# far end of the Application's kind (adr/0008): the Scenario inside the ELF, or a
+# Bus Channel on UART1 for an ECU Application (mcal/README.md).
 add_library(exs_target_can INTERFACE)
 add_library(exs::target_can ALIAS exs_target_can)
 target_include_directories(exs_target_can INTERFACE "${EXS_TARGET_DIR}/mcal/CanSim/include")
 target_link_libraries(exs_target_can INTERFACE exs_module_Common)
 set_target_properties(exs_target_can PROPERTIES
-    EXS_CAN_SOURCES "${EXS_TARGET_DIR}/mcal/CanSim/src/CanSim.c"
+    EXS_CAN_SOURCES_SCENARIO "${EXS_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EXS_TARGET_DIR}/mcal/CanSim/src/CanSim_Scenario.c"
+    EXS_CAN_SOURCES_ECU "${EXS_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EXS_TARGET_DIR}/mcal/CanSim/src/CanSim_Channel.c"
 )
 
 # ---- runtime: startup, console, exit -----------------------------------------
@@ -71,12 +75,26 @@ set(EXS_TARGET_DESCRIPTION "${EXS_TARGET_DIR}/target.star")
 
 # ---- emulator ----------------------------------------------------------------
 find_program(EXS_QEMU qemu-system-arm REQUIRED)
-# -icount: emulated time follows the instructions executed (16 ns each), not the
-# host clock, so a busy host cannot make timer ticks pile up: runs are
-# deterministic. sleep=off skips idle time instead of waiting for it.
-set(EXS_TARGET_EMULATOR
+set(EXS_TARGET_MACHINE
     ${EXS_QEMU} -M mps2-an386
     -display none -monitor none -serial stdio
     -semihosting-config enable=on,target=native
-    -icount shift=4,sleep=off
 )
+# Scenarios: -icount, emulated time follows the instructions executed (16 ns
+# each), not the host clock, so a busy host cannot make timer ticks pile up: runs
+# are deterministic. sleep=off skips idle time instead of waiting for it.
+set(EXS_TARGET_EMULATOR ${EXS_TARGET_MACHINE} -icount shift=4,sleep=off)
+
+# exs_target_ecu_emulator(<out-var> <socket-prefix>): the command line (before
+# -kernel <elf>) that runs an ECU Application. Each CAN controller N is a Bus
+# Channel: UART N+1, served on socket <socket-prefix>.canN.sock; the emulator
+# waits for a client on every channel before it starts the CPU. Emulated time
+# still follows the instructions executed, but keeps up with the host clock
+# while idle (sleep=on), since the far ends live on the host.
+function(exs_target_ecu_emulator out prefix)
+    set(${out} ${EXS_TARGET_MACHINE}
+        -serial chardev:can0
+        -chardev socket,id=can0,path=${prefix}.can0.sock,server=on,wait=on
+        -icount shift=auto,sleep=on
+        PARENT_SCOPE)
+endfunction()
