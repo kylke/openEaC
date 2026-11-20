@@ -2,6 +2,9 @@
 [module]
 name = "Os"
 depends = ["Common"]
+# The CAN driver's interrupt handlers, compiled with CanIf, are called by the ISRs
+# the Config derives (can_controller(rx_irq, tx_irq)).
+uses = ["CanIf"]
 
 [upstream]
 code_revision = "a226845139ee60b8a28a82b9e18d0caccc6abc31"

@@ -9,5 +9,15 @@ target(
     fpu = False,  # C code is built soft-float
 )
 
-# The simulated CAN bus (mcal/CanSim, Can.h): one controller, its far end is the Scenario.
-can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+# The simulated CAN bus (mcal/CanSim, Can.h): one controller. Its far end is the
+# Scenario, or a Bus Channel on CMSDK UART1 for an ECU Application (adr/0008), which
+# runs in the UART's interrupts, above the system timer.
+can_controller(
+    name = "CAN0",
+    id = 0,
+    transmit_object = 0,
+    receive_object = 1,
+    rx_irq = "OS_ISR_UART1_RX_ADDR",
+    tx_irq = "OS_ISR_UART1_TX_ADDR",
+    isr_priority = 3,
+)

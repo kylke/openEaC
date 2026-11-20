@@ -5,7 +5,7 @@
 
 {% set w = isrs | name_width %}
 {% for i in isrs %}
-#define {{ i.name | ljust(w) }} ((ISRType){{ i.id }}U) /* category 2, {{ i.source }}, drives {{ i.counter }} */
+#define {{ i.name | ljust(w) }} ((ISRType){{ i.id }}U) /* category 2, {{ i.source }}, {% if i.counter %}drives {{ i.counter }}{% else %}calls {{ i.handler }}(){% endif %} */
 {% endfor %}
 
 #endif /* OS_INTERRUPT_CFG_H */

@@ -8,6 +8,7 @@
 #include "Os.h"
 #include "Os_CfgData.h"
 #include "Os_Core_CfgData.h"
+#include "Os_Hal_Define.h" /* interrupt sources: Port and MCU Layer symbols */
 #include "Os_Counter.h"
 #include "Os_Interrupt.h"
 
@@ -53,11 +54,22 @@ const Os_IPLType  Os_CfgIsr2ExcludeTplMax_Inf[OS_AUTOSAR_CORES] = {{ "{" }}{{ is
 
 /* ---- ISR bodies (generated) ---------------------------------------------- */
 /* Entered from Os_Arch_DefaultIntEntry; leave through the epilogue, never by return. */
+{% set handlers = isrs | selectattr("handler") | list %}
+{% for i in handlers %}
+extern void {{ i.handler }}(void); /* driver of the Target */
+{% endfor %}
+{% if handlers %}
+
+{% endif %}
 {% for i in isrs %}
 ISR({{ i.body }})
 {
     OS_HAL_ISR2_PROLOGUE({{ i.name }});
+{% if i.counter %}
     Os_IncrementHardCounter({{ i.counter }});
+{% else %}
+    {{ i.handler }}();
+{% endif %}
     OS_HAL_ISR2_EPILOGUE({{ i.name }});
 }
 

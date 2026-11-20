@@ -8,6 +8,7 @@
 #include "Os.h"
 #include "Os_CfgData.h"
 #include "Os_Core_CfgData.h"
+#include "Os_Hal_Define.h" /* interrupt sources: Port and MCU Layer symbols */
 #include "Os_Counter.h"
 #include "Os_Interrupt.h"
 

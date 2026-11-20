@@ -2,6 +2,10 @@
 /*
  * CAN driver of the simulated bus: see Can.h and CanSim.h. No interrupts:
  * everything happens in the caller's context.
+ *
+ * The Os Config installs ISRs for the controller's interrupts (target.star,
+ * adr/0008); with the Scenario as far end the UART is never enabled, so they
+ * never run.
  */
 #include "CanSim.h"
 #include "CanIf_Cbk.h"
@@ -128,3 +132,10 @@ Std_ReturnType CanSim_Inject(Can_IdType id, const uint8* data, uint8 length)
     }
     return result;
 }
+
+void Can_CAN0_RxInterrupt(void);
+void Can_CAN0_TxInterrupt(void);
+
+void Can_CAN0_RxInterrupt(void) {}
+
+void Can_CAN0_TxInterrupt(void) {}
