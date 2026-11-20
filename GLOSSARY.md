@@ -83,19 +83,35 @@ _Avoid_: config API, config format
 ## Network
 
 **Network Description**:
-The shared description of the buses, Frames, Signals and ECUs of a vehicle network, including which ECU transmits each Frame; every Application's Config Source loads it for its communication part, and bus-side tools read the same description.
-_Avoid_: DBC, communication matrix, network config
+The shared description of the buses, ECUs, Frames, PDUs and Signals of a vehicle network, delivered by the vehicle maker and never edited by anyone else; Network Extensions add to it, and every reader (Config Source, bus-side tools) sees the same result.
+_Avoid_: DBC, communication matrix, network config, system extract
+
+**Network Extension**:
+A file in which one Contributor adds to a Network Description or to another Network Extension: new objects sent by its ECUs, and fields left unset on its ECUs' Senders and Receivers; it never changes a fact already set.
+_Avoid_: layer, overlay, patch, ECU extract
+
+**Contributor**:
+The party that owns a Network Description or a Network Extension (the vehicle maker, a supplier) and the ECUs it is responsible for; every fact of the network records its Contributor.
+_Avoid_: layer, owner (alone), vendor
 
 **ECU**:
-A node of the Network Description; an Application implements at most one ECU, and several Applications may implement the same ECU.
+A node of the network, owned by one Contributor; an Application implements at most one ECU, and several Applications may implement the same ECU.
 _Avoid_: node, controller, Application (when the network role is meant)
 
+**Sender**, **Receiver**:
+An ECU's end of a PDU or Signal; facts that belong to one ECU (such as a Receiver's timeout) sit on its Sender or Receiver, not on the Signal.
+_Avoid_: port (that word is the OS Port), node
+
 **Frame**:
-A message on a bus, with its identifier, length and transmitting ECU, carrying Signals.
-_Avoid_: PDU, I-PDU, L-PDU, message
+What one ECU puts on a bus: its identifier and length, carrying one or more PDUs.
+_Avoid_: message, L-PDU
+
+**PDU**:
+A unit the communication stack sends or receives, with its transmission mode (periodic, on change, mixed), placed in a Frame; it carries Signals, or opaque bytes (diagnostics, calibration).
+_Avoid_: I-PDU, message, Frame (when the PDU is meant)
 
 **Signal**:
-A named value packed at a fixed position in a Frame, read or written by an Application.
+A named value packed at a fixed position in a PDU, with an optional conversion to a physical value, read or written by an Application.
 _Avoid_: ComSignal, ISignal
 
 **Bus Channel**:
