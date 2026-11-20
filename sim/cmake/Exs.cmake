@@ -20,9 +20,14 @@ target_include_directories(exs_integration INTERFACE "${PROJECT_SOURCE_DIR}/inte
 #     [CONFIG_SOURCE <file>]  Config Source; the Config is generated/config/<Module>/ next to it.
 #                             Adds config-<name> (regenerate) and config-<name>-up-to-date (test)
 #     [LIBRARIES <lib...>]    extra libraries (e.g. exs::scenario)
-#     [SCENARIO]              register the Application as a ctest Scenario
+#     [SCENARIO]              a Scenario: its checks run inside the ELF, its buses stay
+#                             in the ELF (the Scenario is their far end), and it is
+#                             registered as a ctest test that passes when the run exits 0
 #     [TIMEOUT <seconds>]     Scenario timeout (default 10)
 # )
+# Without SCENARIO, an ECU Application (adr/0008): no test code, each CAN
+# controller is a Bus Channel served on <build>/apps/<name>/<name>.canN.sock, and
+# the emulator waits for a client on each before it starts; it runs until stopped.
 # Builds <name>.elf for the current Target, plus:
 #   run-<name>    run it in the emulator (console on the terminal)
 #   <name>-debug  script next to the ELF: start the emulator paused and attach gdb
