@@ -47,7 +47,7 @@ set_target_properties(exs_target_os PROPERTIES
 # ---- CAN driver: a simulated controller and the far end of its bus -----------
 # Compiled with CanIf, per Application (see modules/CanIf/CanIf.cmake), with the
 # far end of the Application's kind (adr/0008): the Scenario inside the ELF, or a
-# Bus Channel on UART1 for an ECU Application (mcal/README.md).
+# Bus Channel on UART1 for an ECU Application (spec/bus-channel.md, mcal/README.md).
 add_library(exs_target_can INTERFACE)
 add_library(exs::target_can ALIAS exs_target_can)
 target_include_directories(exs_target_can INTERFACE "${EXS_TARGET_DIR}/mcal/CanSim/include")

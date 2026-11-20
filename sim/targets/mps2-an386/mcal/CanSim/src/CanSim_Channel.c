@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Far end for ECU Applications: a Bus Channel (adr/0008). Frames leave the
- * emulator on CMSDK UART1 as COBS-framed records (format: ../../README.md), in
+ * emulator on CMSDK UART1 as COBS-framed records (spec/bus-channel.md), in
  * the UART's interrupts: Can_CAN0_TxInterrupt sends the queued records byte by
  * byte and confirms each frame once its last byte is handed to the UART;
  * Can_CAN0_RxInterrupt decodes received records and gives their frames to CanIf.

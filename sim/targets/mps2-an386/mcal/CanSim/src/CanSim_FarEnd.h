@@ -3,7 +3,7 @@
  * Between the simulated CAN controller (CanSim.c) and the far end of its bus,
  * picked per Application by the build (adr/0008):
  *   CanSim_Scenario.c  the Scenario, inside the ELF (CanSim.h)
- *   CanSim_Channel.c   a Bus Channel, out of the emulator (../../README.md)
+ *   CanSim_Channel.c   a Bus Channel, out of the emulator (spec/bus-channel.md)
  */
 #ifndef CANSIM_FAREND_H
 #define CANSIM_FAREND_H

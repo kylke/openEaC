@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Bus Channels: the record stream between an emulated CAN controller and the
-host (format: sim/targets/<target>/mcal/README.md). COBS-framed records, each
+host, protocol version 1 (spec/bus-channel.md). COBS-framed records, each
 followed by 0x00; a hello first, then frames."""
 import queue
 import socket
@@ -15,6 +15,7 @@ RECORD_FRAME = 0x01
 FLAG_EXTENDED = 0x01
 FLAG_REMOTE = 0x02
 _FRAME_HEADER = struct.Struct("<BIBBI")  # type, can_id, flags, length, time_us
+MAX_LENGTH = 8  # classic CAN
 
 
 def cobs_encode(data):
@@ -59,6 +60,25 @@ class Frame:
     host_time: float = 0.0  # time.monotonic() when the host read it
 
 
+def frame_record(can_id, data, extended=False, time_us=0):
+    """The frame record (before COBS) of a frame."""
+    flags = FLAG_EXTENDED if extended else 0
+    return _FRAME_HEADER.pack(RECORD_FRAME, can_id, flags, len(data), time_us) + bytes(data)
+
+
+def parse_record(record, host_time=0.0):
+    """A decoded record: ("hello", protocol_version, controller_id), a Frame, or
+    None for a record a receiver drops (spec/bus-channel.md, Receiving)."""
+    if len(record) == 3 and record[0] == RECORD_HELLO:
+        return ("hello", record[1], record[2])
+    if len(record) >= _FRAME_HEADER.size and record[0] == RECORD_FRAME:
+        _, can_id, flags, length, time_us = _FRAME_HEADER.unpack_from(record)
+        if length <= MAX_LENGTH and len(record) == _FRAME_HEADER.size + length and not flags & FLAG_REMOTE:
+            data = bytes(record[_FRAME_HEADER.size :])
+            return Frame(can_id, data, time_us, bool(flags & FLAG_EXTENDED), host_time)
+    return None
+
+
 class BusChannel:
     """One Bus Channel, connected to the Unix socket the emulator serves."""
 
@@ -95,19 +115,20 @@ class BusChannel:
             while b"\0" in buffer:
                 raw, buffer = buffer.split(b"\0", 1)
                 if raw:
-                    self._record(cobs_decode(raw), time.monotonic())
+                    self._record(raw, time.monotonic())
         self._records.put(None)
 
-    def _record(self, record, host_time):
-        if record[0] == RECORD_HELLO and len(record) >= 3:
-            self._records.put(("hello", record[1], record[2]))
-        elif record[0] == RECORD_FRAME and len(record) >= _FRAME_HEADER.size:
-            _, can_id, flags, length, time_us = _FRAME_HEADER.unpack_from(record)
-            data = record[_FRAME_HEADER.size : _FRAME_HEADER.size + length]
-            frame = Frame(can_id, bytes(data), time_us, bool(flags & FLAG_EXTENDED), host_time)
+    def _record(self, raw, host_time):
+        try:
+            record = parse_record(cobs_decode(raw), host_time)
+        except ValueError:
+            record = None
+        if isinstance(record, Frame):
             for listener in list(self._listeners):
-                listener(frame)
-            self._records.put(("frame", frame))
+                listener(record)
+            self._records.put(("frame", record))
+        elif record is not None:
+            self._records.put(record)
 
     def expect_hello(self, timeout=5.0):
         """Waits for the ECU's hello; refuses an unknown protocol version.
@@ -139,9 +160,8 @@ class BusChannel:
         self._listeners.append(callback)
 
     def send(self, can_id, data, extended=False):
-        record = _FRAME_HEADER.pack(RECORD_FRAME, can_id, FLAG_EXTENDED if extended else 0, len(data), 0) + bytes(data)
         with self._send_lock:
-            self.sock.sendall(cobs_encode(record))
+            self.sock.sendall(cobs_encode(frame_record(can_id, data, extended)))
 
     def close(self):
         try:

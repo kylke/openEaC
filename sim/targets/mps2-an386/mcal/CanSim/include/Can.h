@@ -6,7 +6,7 @@
  * One controller (id 0) with one transmit hardware object (CAN_SIM_HTH) and
  * one receive hardware object (CAN_SIM_HRH) that accepts every frame: CanIf
  * filters in software. The far end of the bus is the Scenario (CanSim.h) or a
- * Bus Channel (../../README.md), depending on the Application (adr/0008).
+ * Bus Channel (spec/bus-channel.md), depending on the Application (adr/0008).
  */
 #ifndef CAN_H
 #define CAN_H

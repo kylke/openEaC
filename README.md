@@ -26,6 +26,7 @@ Generator. Expected end of output: `100% tests passed`.
 | `domains/` | Config Source built-ins and their rules: `target`, `os`, `development`, `communication` |
 | `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Common`, `Arti`, libraries): Upstream copies, docs, Module Generator, CMake |
 | `sim/` | Test Bed: the CMake project, Applications (`apps/`: Scenarios and ECU Applications), Network Descriptions (`networks/`), Targets (`targets/`), Scenario helpers, Black-box Tests (`blackbox/`) |
+| `spec/` | Protocols with tools outside this repository: the Bus Channel (`bus-channel.md`) |
 | `tools/` | Dev container, `tools/dev`, `tools/gather-upstream` |
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |
 | `GLOSSARY.md`, `adr/` | Vocabulary and decisions |
