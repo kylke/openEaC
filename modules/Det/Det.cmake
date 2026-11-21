@@ -2,9 +2,9 @@
 #
 # Det Module: Default Error Tracer. Its Config (Det_Cfg.*, Det_Externals.*) names
 # the Application's hook functions, so the library is built per Application.
-# Det_MemMap.h and SchM_Det.h come from the project's exs::integration.
-exs_module(Det
+# Det_MemMap.h and SchM_Det.h come from the project's eac::integration.
+eac_module(Det
     SOURCES impl/BSWCode/Det/src/*.c
     INCLUDES impl/BSWCode/Det/inc
-    LINK exs::integration
+    LINK eac::integration
 )

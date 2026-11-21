@@ -1,4 +1,4 @@
-# easyxmen-sim
+# openEaC
 
 [EasyXMen](https://atomgit.com/easyxmen/XMen) AUTOSAR OS and BSW packaged as Modules, configured
 as code (Starlark) by a generic Config Generator, and tested on an emulated board (QEMU) on a
@@ -11,7 +11,7 @@ On Windows, use WSL: install podman inside the WSL distribution and run `tools/d
 
 ```
 git clone --recurse-submodules https://github.com/kylke/openEaC.git
-cd openEaC/sim
+cd openEaC/testbed
 ../tools/dev cmake --workflow --preset mps2-an386
 ```
 
@@ -25,7 +25,7 @@ Generator. Expected end of output: `100% tests passed`.
 | `generator/` | Config Generator (Rust): runs Domains and Module Generators, renders the Config |
 | `domains/` | Config Source built-ins and their rules: `target`, `os`, `development`, `communication` |
 | `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Common`, `Arti`, libraries): Upstream copies, docs, Module Generator, CMake |
-| `sim/` | Test Bed: the CMake project, Applications (`apps/`: Scenarios and ECU Applications), networks (`networks/`: the vehicle maker's Network Description and the Contributors' Network Extensions), Targets (`targets/`), Scenario helpers, Black-box Tests (`blackbox/`) |
+| `testbed/` | Test Bed: the CMake project, Applications (`apps/`: Scenarios and ECU Applications), networks (`networks/`: the OEM's Network Description (its Delivery) and the Contributors' Network Extensions), Targets (`targets/`), the Scenario Library, Black-box Tests (`blackbox/`) |
 | `spec/` | Protocols with tools outside this repository: the Bus Channel (`bus-channel.md`) |
 | `tools/` | Dev container, `tools/dev`, `tools/gather-upstream`, `tools/check-deliveries` |
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |

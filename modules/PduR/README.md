@@ -3,9 +3,9 @@
 EasyXMen's PDU Router (`impl/BSWCode/PduR`, AUTOSAR 4.9) with the Upstream reference manual in `docs/`. `impl/` and `docs/` are copies written by `tools/gather-upstream PduR`; never edit them.
 
 - Config Source built-ins: the `communication` Domain (no PduR-specific built-in). PduR routes the PDU of every Frame the Application's ECU sends (Com to CanIf) or receives (CanIf to Com).
-- `depends`: Common, Arti, Det, IStdLib, Os. `uses`: Com and CanIf, which it calls through its Config (`modules/modules.cmake`). The project provides `PduR_MemMap.h` and `SchM_PduR.h` (exclusive areas through the OS) through `exs::integration`, and `ComStack_Cfg.h` (`PduIdType`, `PduLengthType`: 16 bits).
+- `depends`: Common, Arti, Det, IStdLib, Os. `uses`: Com and CanIf, which it calls through its Config (`modules/modules.cmake`). The project provides `PduR_MemMap.h` and `SchM_PduR.h` (exclusive areas through the OS) through `eac::integration`, and `ComStack_Cfg.h` (`PduIdType`, `PduLengthType`: 16 bits).
 - `ecu_frames(objects)` in `generator/module.star` is the one place that decides which Frames the ECU sends and receives and their handle ids; the Com and CanIf Module Generators `load("@PduR", "ecu_frames")`.
-- No EcuM yet: the Application calls `PduR_Init(&PduR_PBConfigData)` (`PduR_PBcfg.h`) itself (see `sim/apps/com-smoke`).
+- No EcuM yet: the Application calls `PduR_Init(&PduR_PBConfigData)` (`PduR_PBcfg.h`) itself (see `testbed/apps/com-smoke`).
 
 ## AUTOSAR features (adr/0006)
 

@@ -357,7 +357,7 @@ def _contributor(name):
 
 def network(*, language, contributor, buses, ecus, frames):
     """A Network Description: its buses, the names of its ECUs and its frames, by
-    contributor (the vehicle maker), in language (a version this file knows)."""
+    contributor (the OEM), in language (a version this file knows)."""
     if language not in LANGUAGES:
         fail("network: unknown language %r (this network.star knows %s)" % (language, ", ".join([str(v) for v in LANGUAGES])))
     _contributor(contributor)

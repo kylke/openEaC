@@ -164,12 +164,12 @@ def test_an_extension_never_changes_a_fact_already_set():
     assert_eq(_door(frames = {"DoorStatus": refine(length = 4)})["frames"][0]["length"], 4)
 
 def test_a_field_is_filled_once():
-    # Three Contributors in a chain: the second sets the bus bitrate the vehicle maker left unset.
-    net = extend(_network(), contributor = "platform", buses = {"Body": refine(bitrate = 250000)})
-    assert_fails(lambda: extend(net, contributor = "door-supplier", buses = {"Body": refine(bitrate = 125000)}), "bus `Body`: bitrate is already set (by `platform`), a Network Extension cannot change it")
+    # Three Contributors in a chain: the second sets the bus bitrate the OEM left unset.
+    net = extend(_network(), contributor = "integrator", buses = {"Body": refine(bitrate = 250000)})
+    assert_fails(lambda: extend(net, contributor = "door-supplier", buses = {"Body": refine(bitrate = 125000)}), "bus `Body`: bitrate is already set (by `integrator`), a Network Extension cannot change it")
     net = extend(net, contributor = "door-supplier", ecus = ["Door"], receivers = {"Lock": {"Door": receiver(timeout_ms = 200)}})
-    assert_eq(net["contributors"], ["oem", "platform", "door-supplier"])
-    assert_eq((net["buses"][0]["bitrate"], net["buses"][0]["filled"]), (250000, {"bitrate": "platform"}))
+    assert_eq(net["contributors"], ["oem", "integrator", "door-supplier"])
+    assert_eq((net["buses"][0]["bitrate"], net["buses"][0]["filled"]), (250000, {"bitrate": "integrator"}))
 
 def test_only_the_ecus_contributor_fills_its_receivers():
     net = _door(receivers = {"Lock": {"Door": receiver(timeout_ms = 200)}})

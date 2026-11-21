@@ -3,8 +3,8 @@
 EasyXMen's Default Error Tracer (`impl/BSWCode/Det`, AUTOSAR 4.9) with the Upstream reference manual in `docs/`. `impl/` and `docs/` are copies written by `tools/gather-upstream Det`; never edit them.
 
 - Config Source built-ins: the `development` Domain (`development`, `error_hook`).
-- Depends on Common and Arti (`Det_Arti.h` includes `Arti.h`). The project provides `Det_MemMap.h` and `SchM_Det.h` through `exs::integration`.
-- No EcuM yet: the Application calls `Det_Init(&Det_Config)` and `Det_Start()` itself (see `sim/apps/det-smoke`).
+- Depends on Common and Arti (`Det_Arti.h` includes `Arti.h`). The project provides `Det_MemMap.h` and `SchM_Det.h` through `eac::integration`.
+- No EcuM yet: the Application calls `Det_Init(&Det_Config)` and `Det_Start()` itself (see `testbed/apps/det-smoke`).
 
 ## AUTOSAR features (adr/0006)
 

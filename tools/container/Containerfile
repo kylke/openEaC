@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Development image for easyxmen-sim: QEMU + Arm bare-metal toolchain + CMake/Ninja
+# Development image for openEaC: QEMU + Arm bare-metal toolchain + CMake/Ninja
 # + Rust (Config Generator).
 # Build and use it through tools/dev; do not install these tools on the host.
 

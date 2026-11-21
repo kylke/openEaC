@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! exs-config: the Config Generator (adr/0003, adr/0005). Knows no Domain and no Module.
+//! eac-config: the Config Generator (adr/0003, adr/0005). Knows no Domain and no Module.
 //!
-//!   exs-config generate --domains <dir> --module <dir>... --target <target.star> <config.star> <out-dir> [--check]
-//!   exs-config test     --domains <dir> --module <dir>... <test.star>...
+//!   eac-config generate --domains <dir> --module <dir>... --target <target.star> <config.star> <out-dir> [--check]
+//!   eac-config test     --domains <dir> --module <dir>... <test.star>...
 
 mod engine;
 mod render;
@@ -15,8 +15,8 @@ use anyhow::{bail, Result};
 use crate::engine::{Engine, ModuleInfo, Role};
 
 const USAGE: &str = "usage:
-  exs-config generate --domains <dir> --module <dir>... --target <target.star> <config.star> <out-dir> [--check]
-  exs-config test     --domains <dir> --module <dir>... <test.star>...";
+  eac-config generate --domains <dir> --module <dir>... --target <target.star> <config.star> <out-dir> [--check]
+  eac-config test     --domains <dir> --module <dir>... <test.star>...";
 
 #[derive(Default)]
 struct Args {
@@ -70,7 +70,7 @@ fn generate(args: &Args) -> Result<ExitCode> {
     if args.check {
         let problems = render::check(&files, out_dir)?;
         if !problems.is_empty() {
-            eprintln!("exs-config: {} is not up to date with {} (regenerate it):", out_dir.display(), config.display());
+            eprintln!("eac-config: {} is not up to date with {} (regenerate it):", out_dir.display(), config.display());
             for p in problems {
                 eprintln!("  {p}");
             }
@@ -93,7 +93,7 @@ fn test(args: &Args) -> Result<ExitCode> {
         let names = engine.run_test_file(file)?;
         count += names.len();
     }
-    println!("exs-config: {count} tests passed");
+    println!("eac-config: {count} tests passed");
     Ok(ExitCode::SUCCESS)
 }
 
@@ -107,7 +107,7 @@ fn main() -> ExitCode {
         }
     };
     run().unwrap_or_else(|e| {
-        eprintln!("exs-config: error: {e:#}");
+        eprintln!("eac-config: error: {e:#}");
         ExitCode::FAILURE
     })
 }

@@ -2,9 +2,9 @@
 #
 # PduR Module: routes Frames between Com and the bus interfaces. Its Config
 # names the routes and the Modules at both ends, so the library is built per
-# Application. PduR_MemMap.h and SchM_PduR.h come from exs::integration.
-exs_module(PduR
+# Application. PduR_MemMap.h and SchM_PduR.h come from eac::integration.
+eac_module(PduR
     SOURCES impl/BSWCode/PduR/src/*.c
     INCLUDES impl/BSWCode/PduR/inc
-    LINK exs::integration
+    LINK eac::integration
 )

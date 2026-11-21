@@ -1,16 +1,32 @@
-# EasyXMen Sim
+# openEaC
 
 A test and integration environment that builds the EasyXMen OS and BSW modules for emulated hardware, so ECUs can be run and tested on a developer laptop.
 
 ## Sources
 
 **Upstream**:
-The EasyXMen code and documentation repositories, used read-only at a pinned revision; Modules hold copies of the parts they use.
+The EasyXMen code and documentation repositories, used read-only at a pinned revision; Modules hold Upstream Copies of the parts they use.
 _Avoid_: vendor code, XMen tree, core
+
+**Upstream Copy**:
+The Upstream files a Module holds, copied at its pinned revision by a tool and never edited by hand.
+_Avoid_: vendored code, fork, snapshot
+
+**Override**:
+A project-owned file that shadows an Upstream file of the same name in a Module, for a reason the Module documents.
+_Avoid_: patch, fork
 
 **Module**:
 One Upstream OS or BSW module (Os, Det, Com…) packaged in this project as a single folder: the Upstream sources and documentation it uses, its Config Source built-ins, its templates and its build file.
 _Avoid_: component, package, plugin, BSW (when the folder is meant)
+
+**Library Module**:
+A Module without a Module Generator (a library such as Crc or E2E, or shared headers such as Common): it needs no Config, so one build serves every Application.
+_Avoid_: lib, utility module
+
+**Feature Table**:
+The part of a Module's documentation that says, for each AUTOSAR configuration parameter of the Module, whether it is declared in the Config Source, derived, set by a Policy, or not supported yet.
+_Avoid_: parameter list, mapping table
 
 **Port**:
 The upstream, processor-architecture-specific part of the OS (context switch, interrupt entry, MPU), e.g. the Cortex-M port.
@@ -28,7 +44,15 @@ _Avoid_: PoC, demo, example project
 
 **Target**:
 A specific emulated (or, later, physical) board with its CPU and memory map that an Application is built for, e.g. QEMU `mps2-an386`.
-_Avoid_: platform, machine, board (when the build variant is meant)
+_Avoid_: platform, machine, board (when the build variant is meant); a build-system target is always called a "CMake target"
+
+**Target Services**:
+The small interface every Target implements so that Applications never touch board registers: writing to the console, and ending the run with a status (how a Scenario reports pass or fail).
+_Avoid_: HAL, BSP, runtime
+
+**Simulated Controller**:
+A CAN driver of an emulated Target that stands in for a CAN controller and its bus, since the emulator has none.
+_Avoid_: virtual CAN, fake driver
 
 **Application**:
 A concrete program built on top of the OS for one Target, made of its own tasks plus its own Config.
@@ -38,19 +62,43 @@ _Avoid_: example, demo, project
 An Application whose purpose is to check behaviour automatically and report pass or fail; its checks run inside the ELF.
 _Avoid_: test case, test app
 
+**Scenario Library**:
+The on-target functions Scenarios use to check behaviour and report one pass or fail verdict.
+_Avoid_: test framework, helpers
+
 **ECU Application**:
 An Application that implements one ECU of a Network Description and contains no test code; its buses leave the emulator through Bus Channels.
-_Avoid_: firmware, ECU image, sim
+_Avoid_: firmware, ECU image
 
 **Black-box Test**:
 A host-side test that runs an ECU Application in the emulator and checks only what it sends on its Bus Channels and console.
 _Avoid_: system test, HIL test
+
+**Harness**:
+The host-side code of the Black-box Tests that starts an ECU Application, plays the Rest of Bus on its Bus Channels, and reads its console; it knows nothing of this repository and becomes part of the Network Simulator.
+_Avoid_: test framework, fixture
+
+**Network Simulator**:
+The planned bus-side tool, outside this repository, that runs a network of ECU Applications and simulated ECUs from the network model.
+_Avoid_: network simulation tool, rest-bus tool, CANoe
+
+**Dev Container**:
+The container image holding every tool the project needs (compilers, emulator, build tools), in which all commands run.
+_Avoid_: toolchain image, build box
 
 ## Configuration
 
 **Config Source**:
 The project-owned, human-written description of one Application's objects (tasks, Signals, Frames, DIDs…), in domain terms rather than per-module AUTOSAR parameters; the input from which its Config is produced.
 _Avoid_: config model, config code, ARXML, ECUC
+
+**Built-in**:
+A function a Domain gives the Config Source (such as `task`, `frame` or `implements`); each call declares Objects.
+_Avoid_: keyword, API, macro
+
+**Object**:
+One thing a Built-in declares (a task, an alarm, a Frame…), of one kind, remembered with the place in the Config Source that declared it.
+_Avoid_: element, container (the AUTOSAR word), entry
 
 **Domain**:
 A group of related Config Source built-ins (e.g. OS: tasks and alarms; Communication: buses, ECUs, Frames, Signals) and the rules between the objects they declare, independent of any Module; several Module Generators may read the same Domain.
@@ -83,16 +131,32 @@ _Avoid_: config API, config format
 ## Network
 
 **Network Description**:
-The shared description of the buses, ECUs, Frames, PDUs and Signals of a vehicle network, delivered by the vehicle maker and never edited by anyone else; Network Extensions add to it, and every reader (Config Source, bus-side tools) sees the same result.
+The shared description of the buses, ECUs, Frames, PDUs and Signals of a vehicle network, delivered by the OEM and never edited by anyone else; Network Extensions add to it, and every reader (Config Source, bus-side tools) sees the same result.
 _Avoid_: DBC, communication matrix, network config, system extract
+
+**OEM**:
+The vehicle maker; it owns the vehicle network and delivers its Network Description.
+_Avoid_: car maker, customer
+
+**Delivery**:
+One set of files an OEM hands over, with its name and a checksum of each file; it is used as delivered, and a change comes as a new Delivery.
+_Avoid_: drop, release, package
+
+**Network Language**:
+The version of the network model a Network Description or Network Extension is written for; a new kind of fact makes a new Network Language.
+_Avoid_: schema, format version
 
 **Network Extension**:
 A file in which one Contributor adds to a Network Description or to another Network Extension: new objects sent by its ECUs, and fields left unset on its ECUs' Senders and Receivers; it never changes a fact already set.
 _Avoid_: layer, overlay, patch, ECU extract
 
 **Contributor**:
-The party that owns a Network Description or a Network Extension (the vehicle maker, a supplier) and the ECUs it is responsible for; every fact of the network records its Contributor.
+The party that owns a Network Description or a Network Extension (the OEM, a supplier) and the ECUs it is responsible for; every fact of the network records its Contributor.
 _Avoid_: layer, owner (alone), vendor
+
+**Claim**:
+A Contributor taking responsibility for an ECU of the network it extends; each ECU is claimed once in a chain of Network Extensions, and a Contributor adds to the network only through ECUs it claimed or created.
+_Avoid_: assign, own (as a verb)
 
 **ECU**:
 A node of the network, owned by one Contributor; an Application implements at most one ECU, and several Applications may implement the same ECU.
@@ -103,7 +167,7 @@ An ECU's end of a PDU or Signal; facts that belong to one ECU (such as a Receive
 _Avoid_: port (that word is the OS Port), node
 
 **Frame**:
-What one ECU puts on a bus: its identifier and length, carrying one or more PDUs.
+What one ECU puts on a bus: its identifier and length, carrying one or more PDUs (exactly one in Network Language 1).
 _Avoid_: message, L-PDU
 
 **PDU**:
@@ -113,6 +177,10 @@ _Avoid_: I-PDU, message, Frame (when the PDU is meant)
 **Signal**:
 A named value packed at a fixed position in a PDU, with an optional conversion to a physical value, read or written by an Application.
 _Avoid_: ComSignal, ISignal
+
+**Conversion**:
+The rule that turns a Signal's raw value into its physical value: linear (factor, offset, unit) or a table of named values.
+_Avoid_: CompuMethod, scaling, encoding
 
 **Bus Channel**:
 The byte stream through which an emulated CAN controller's Frames leave the emulator (on `mps2-an386`, a UART exposed as a socket).

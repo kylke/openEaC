@@ -5,4 +5,4 @@
 modules/*/impl/** -text
 modules/*/docs/** -text
 # Network deliveries are checked byte for byte against delivery.toml (tools/check-deliveries).
-sim/networks/oem/** -text
+testbed/networks/oem/** -text
