@@ -4,6 +4,8 @@
 load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
 
 NET = network(
+    language = 1,
+    contributor = "oem",
     buses = [bus(name = "Body"), bus(name = "Chassis")],
     ecus = ["Door", "Bcm"],
     frames = [
@@ -33,7 +35,7 @@ def test_frames_are_ordered_by_controller_then_name():
     _network()
     implements(network = NET, ecu = "Door", buses = {"Body": "CAN1", "Chassis": "CAN0"})
     routes = _context()["routes"]
-    assert_eq([(r["frame"], r["direction"]) for r in routes], [
+    assert_eq([(r["pdu"], r["direction"]) for r in routes], [
         ("Alpha", "tx"),
         ("Beta", "tx"),
         ("Zeta", "tx"),
@@ -55,7 +57,7 @@ def test_routes_connect_com_and_canif_ids():
 def test_frames_of_other_ecus_are_ignored():
     _network()
     implements(network = NET, ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN1"})
-    assert_eq("Other" in [r["frame"] for r in _context()["routes"]], False)
+    assert_eq("Other" in [r["pdu"] for r in _context()["routes"]], False)
 
 def test_switches_follow_the_development_policy():
     development(error_detection = False, version_info_apis = True)

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Com Module Generator: Signal layout and buffers, transmission modes, timeouts.
 
-load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
+load("../../../../domains/communication/network.star", "bus", "extend", "frame", "network", "receiver", "signal")
 
 NET = network(
+    language = 1,
+    contributor = "oem",
     buses = [bus(name = "Body")],
     ecus = ["Door", "Bcm"],
     frames = [
@@ -29,9 +31,15 @@ NET = network(
     ],
 )
 
-def _network():
+# The Door's supplier gives the Door's receivers their timeouts.
+TIMED = extend(NET, contributor = "door-supplier", ecus = ["Door"], receivers = {
+    "Lock": {"Door": receiver(timeout_ms = 200)},
+    "Speed": {"Door": receiver(timeout_ms = 100)},
+})
+
+def _network(net = NET):
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
-    implements(network = NET, ecu = "Door", buses = {"Body": "CAN0"})
+    implements(network = net, ecu = "Door", buses = {"Body": "CAN0"})
     communication(main_period_ms = 10)
 
 def _context():
@@ -80,7 +88,7 @@ def test_value_buffers_hold_rx_then_tx_signals_by_type():
     assert_eq(buffers["64"], [("Clock", "0x0ULL")])
 
 def test_init_values_use_the_whole_buffer_width():
-    net = network(buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
+    net = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
         frame(name = "Wide", bus = "Body", id = 0x120, sender = "Door", period_ms = 100, signals = [
             signal(name = "Max", start_bit = 0, bits = 32, init = 0xFFFFFFFF),
             signal(name = "Neg", start_bit = 32, bits = 32, signed = True, init = -1),
@@ -104,7 +112,7 @@ def test_send_modes_map_to_tx_modes_and_transfer_properties():
         ("Status", "COM_TX_MODE_PERIODIC", 1),
         ("Window", "COM_TX_MODE_DIRECT_WITHOUT_REPETITION", 0),
     ])
-    assert_eq([(t["frame"], t["cycles"]) for t in ctx["periods"]], [("Lights", 5), ("Status", 10)])
+    assert_eq([(t["pdu"], t["cycles"]) for t in ctx["periods"]], [("Lights", 5), ("Status", 10)])
     assert_eq({s["base"]["name"]: s["transfer"] for s in ctx["tx_signals"]}, {
         "Lamp": "COM_TRIGGERED_ON_CHANGE",
         "Open": "COM_PENDING",
@@ -118,10 +126,9 @@ def test_tx_ipdus_transmit_through_their_pdur_route():
     _network()
     assert_eq([p["pdur_src"] for p in _context()["tx_ipdus"]], [0, 1, 2])
 
-def test_timeouts_and_notifications_come_from_receive():
-    _network()
-    receive(signal = "Lock", notify = "App_Lock", timeout_ms = 200, timeout_notify = "App_LockLost", on_timeout = "init")
-    receive(signal = "Speed", timeout_ms = 100)
+def test_timeouts_come_from_the_network_and_reactions_from_receive():
+    _network(TIMED)
+    receive(signal = "Lock", notify = "App_Lock", timeout_notify = "App_LockLost", on_timeout = "init")
     ctx = _context()
     assert_eq([(t["name"], t["cycles"], t["action"], t["notify"]) for t in ctx["timeouts"]], [
         ("Lock", 20, "COM_TIMEOUT_ACTION_REPLACE", "App_LockLost"),
@@ -135,18 +142,26 @@ def test_timeouts_and_notifications_come_from_receive():
     assert_eq(ctx["notifications"], ["App_Lock"])
     assert_eq(ctx["timeout_notifications"], ["App_LockLost"])
 
-def test_without_receive_there_is_no_timeout():
+def test_without_a_timeout_in_the_network_there_is_none():
     _network()
+    receive(signal = "Lock", notify = "App_Lock")
     ctx = _context()
     assert_eq(ctx["timeouts"], [])
-    assert_eq(ctx["signal_notification"], False)
+    assert_eq(ctx["signal_notification"], True)
+
+def test_a_timeout_without_receive_keeps_the_value_silently():
+    _network(TIMED)
+    assert_eq([(t["name"], t["action"], t["notify"]) for t in _context()["timeouts"]], [
+        ("Lock", "COM_TIMEOUT_ACTION_NONE", None),
+        ("Speed", "COM_TIMEOUT_ACTION_NONE", None),
+    ])
 
 def test_four_files():
     assert_eq(sorted(generate("Com").keys()), ["Com_Cfg.c", "Com_Cfg.h", "Com_PBcfg.c", "Com_PBcfg.h"])
 
 def test_an_ecu_must_send_and_receive():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
-    only_sends = network(buses = [bus(name = "Body")], ecus = ["Door"], frames = [
+    only_sends = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door"], frames = [
         frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10),
     ])
     implements(network = only_sends, ecu = "Door", buses = {"Body": "CAN0"})

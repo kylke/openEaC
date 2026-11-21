@@ -214,7 +214,7 @@ static const Com_SigInitValueSizePerPartitionType Com_SignalInitValueSize = {
 /* Periodic and mixed I-PDUs: first transmission after TxModeTimeOffset, then every TxModeTimePeriod. */
 static const Com_TxModePeriodType Com_TxModeTruePeriod[{{ periods | length }}] = {
 {% for t in periods %}
-    {.TxModeTimeOffset = 0u, .TxModeTimePeriod = {{ t.cycles }}u}, /* {{ t.frame }} */
+    {.TxModeTimeOffset = 0u, .TxModeTimePeriod = {{ t.cycles }}u}, /* {{ t.pdu }} */
 {% endfor %}
 };
 

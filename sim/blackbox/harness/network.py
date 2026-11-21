@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Network Descriptions: plain Starlark values (adr/0008), read with starlark-rust
-(starlark-pyo3), the engine of the Config Generator."""
+"""Networks: plain Starlark values (adr/0008, adr/0009), a Network Description or
+a Network Extension of it, read with starlark-rust (starlark-pyo3), the engine of
+the Config Generator. Every object is complete (fields left unset hold their
+default), so nothing here applies defaults."""
 import os
 
 import starlark
@@ -17,18 +19,25 @@ def _eval(path):
     return module
 
 
+LANGUAGES = [1]
+
+
 class Network:
-    """A network(...) value: buses, ECU names, frames with their signals."""
+    """A network(...) or extend(...) value: buses, ECU names, frames (each with
+    its PDU and the PDU's signals), and who contributed."""
 
     def __init__(self, value):
+        if value["language"] not in LANGUAGES:
+            raise ValueError(f"network language {value['language']} is not supported (known: {LANGUAGES})")
         self.value = value
+        self.contributors = list(value["contributors"])
         self.buses = {b["name"]: b for b in value["buses"]}
-        self.ecus = list(value["ecus"])
+        self.ecus = [e["name"] for e in value["ecus"]]
         self.frames = {f["name"]: f for f in value["frames"]}
         self.signals = {}
         self.frame_of = {}
         for f in value["frames"]:
-            for s in f["signals"]:
+            for s in f["pdu"]["signals"]:
                 self.signals[s["name"]] = s
                 self.frame_of[s["name"]] = f
 

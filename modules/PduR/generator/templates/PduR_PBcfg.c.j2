@@ -13,7 +13,7 @@
 /* Pdu i of each table is route i: its source, its destination. */
 static const PduIdType PduR_RouteIds[PDUR_ROUTINGPATH_MAX] = {
 {% for r in routes %}
-    {{ loop.index0 }}u, /* {{ r.frame }} ({{ r.direction }}) */
+    {{ loop.index0 }}u, /* {{ r.pdu }} ({{ r.direction }}) */
 {% endfor %}
 };
 
@@ -29,14 +29,14 @@ static const PduR_RoutingTableType PduR_RoutingTable[1] = {
 
 static const PduR_SrcPduType PduR_SrcPdus[PDUR_ROUTINGPATH_MAX] = {
 {% for r in routes %}
-    /* {{ r.frame }} ({{ r.direction }}) from {{ modules[r.src_module] }} Pdu {{ r.src_module_pdu }} */
+    /* {{ r.pdu }} ({{ r.direction }}) from {{ modules[r.src_module] }} Pdu {{ r.src_module_pdu }} */
     {.PduRSrcPduUpTxConf = {{ "TRUE" if r.direction == "tx" else "FALSE" }}, .BswModuleIndex = {{ r.src_module }}u, .PduRSrcModulePduIndex = {{ r.src_module_pdu }}u},
 {% endfor %}
 };
 
 static const PduR_DestPduType PduR_DestPdus[PDUR_ROUTINGPATH_MAX] = {
 {% for r in routes %}
-    /* {{ r.frame }} ({{ r.direction }}) to {{ modules[r.dest_module] }} Pdu {{ r.dest_module_pdu }} */
+    /* {{ r.pdu }} ({{ r.direction }}) to {{ modules[r.dest_module] }} Pdu {{ r.dest_module_pdu }} */
     {
         .BswModuleIndex           = {{ r.dest_module }}u,
         .TransmissionConfirmation = {{ "TRUE" if r.direction == "tx" else "FALSE" }},

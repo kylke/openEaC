@@ -104,7 +104,7 @@ def test_one_template_per_file_plus_the_placeholders():
     assert_eq(len(files), 31)
     assert_eq(files["Os_Spinlock_CfgData.h"], ["empty_CfgData.h.j2", {"guard": "OS_SPINLOCK_CFGDATA_H"}])
 
-NET = network(buses = [bus(name = "Body"), bus(name = "Chassis")], ecus = ["Door", "Bcm"], frames = [
+NET = network(language = 1, contributor = "oem", buses = [bus(name = "Body"), bus(name = "Chassis")], ecus = ["Door", "Bcm"], frames = [
     frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10),
     frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10, signals = [
         signal(name = "Lock", start_bit = 0, bits = 2, receivers = ["Door"]),

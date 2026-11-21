@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Signal codec gives the bytes the com-smoke Scenario checks on target."""
-from harness import decode, encode
+from harness import decode, encode, physical, raw
 
 
 def test_initial_values(body):
@@ -19,3 +19,13 @@ def test_little_big_endian_and_signed_signals(body):
 def test_command(body):
     command = body.frames["BcmCommand"]
     assert encode(command, {"LockRequest": 2, "VehicleSpeed": 0x1234}) == bytes.fromhex("02341200")
+
+
+def test_physical_values(body):
+    speed = body.signals["VehicleSpeed"]
+    assert physical(speed, 5000) == 50.0
+    assert raw(speed, 50.0) == 5000
+    door_open = body.signals["DoorOpen"]
+    assert physical(door_open, 1) == "open"
+    assert raw(door_open, "closed") == 0
+    assert physical(body.signals["DoorAngle"], 7) == 7

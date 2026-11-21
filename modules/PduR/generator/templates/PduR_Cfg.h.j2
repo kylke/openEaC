@@ -58,12 +58,12 @@
 
 /* Source Pdu ids (PduR_ComTransmit, PduR_CanIfRxIndication). */
 {% for r in routes %}
-#define PduRConf_PduRSrcPdu_{{ r.frame }} {{ loop.index0 }}u
+#define PduRConf_PduRSrcPdu_{{ r.pdu }} {{ loop.index0 }}u
 {% endfor %}
 
 /* Destination Pdu ids (PduR_CanIfTxConfirmation). */
 {% for r in routes %}
-#define PduRConf_PduRDestPdu_{{ r.frame }} {{ loop.index0 }}u
+#define PduRConf_PduRDestPdu_{{ r.pdu }} {{ loop.index0 }}u
 {% endfor %}
 
 #endif /* PDUR_CFG_H */

@@ -4,8 +4,9 @@
 # the Config Source.
 #
 # Reads the Communication Domain. Every Frame the Application's ECU sends or
-# receives is one Pdu in every layer: ecu_frames() assigns their handle ids, and
-# the Com and CanIf Module Generators load it, so the layers agree.
+# receives carries one PDU (network.star, language 1), which is one Pdu in every
+# layer: ecu_frames() assigns their handle ids, and the Com and CanIf Module
+# Generators load it, so the layers agree.
 #
 # Routes are 1:1 interface routes: Com -> CanIf for sent Frames, CanIf -> Com for
 # received ones. PduR source ids are the sent Frames then the received ones; its
@@ -24,9 +25,11 @@ def ecu_frames(objects):
       tx, rx      sent and received Frames, by CAN controller id then name (so
                   each controller's Frames are contiguous, as CanIf needs); a
                   Frame's index is its handle id in Com and CanIf, which number
-                  Tx and Rx separately. Each is a struct with the frame fields, plus
-                  signals (its Signals sorted by start_bit) and controller (the
-                  Target's can_controller of its bus).
+                  Tx and Rx separately. Each is a struct with the frame fields
+                  (pdu: the name of its PDU), plus send and period_ms of its PDU,
+                  signals (the PDU's Signals sorted by start_bit, for rx only
+                  those the ECU receives) and controller (the Target's
+                  can_controller of its bus).
       controllers the Target's CAN controllers the ECU uses, by id.
     """
     roles = objects.get("implements", [])
@@ -35,18 +38,21 @@ def ecu_frames(objects):
     role = roles[0]
     controllers = {c.name: c for c in objects.get("can_controller", [])}
     signals = objects.get("signal", [])
+    pdus = {p.name: p for p in objects.get("pdu", [])}
 
     def with_signals(f, own):
+        p = pdus[f.pdu]
         return struct(
             name = f.name,
             bus = f.bus,
             id = f.id,
             sender = f.sender,
             length = f.length,
-            send = f.send,
-            period_ms = f.period_ms,
-            location = f.location,
-            signals = sorted([s for s in signals if s.frame == f.name and own(s)], key = lambda s: s.start_bit),
+            pdu = p.name,
+            send = p.send,
+            period_ms = p.period_ms,
+            location = p.location,
+            signals = sorted([s for s in signals if s.pdu == f.pdu and own(s)], key = lambda s: s.start_bit),
             controller = controllers[role.buses[f.bus]],
         )
 
@@ -54,7 +60,7 @@ def ecu_frames(objects):
         return f.sender == role.ecu
 
     def received(f):
-        return [s for s in signals if s.frame == f.name and role.ecu in s.receivers]
+        return [s for s in signals if s.pdu == f.pdu and role.ecu in s.receivers]
 
     frames = [f for f in objects.get("frame", []) if sent(f) or received(f)]
     frames = sorted(frames, key = lambda f: (controllers[role.buses[f.bus]].id, f.name))
@@ -81,7 +87,7 @@ def generate(objects):
     routes = []
     for i, f in enumerate(tx):
         routes.append(struct(
-            frame = f.name,
+            pdu = f.pdu,
             direction = "tx",
             src_module = 0,
             src_module_pdu = len(rx) + i,  # Com I-PDU: Com numbers Rx I-PDUs first, then Tx
@@ -91,7 +97,7 @@ def generate(objects):
         ))
     for j, f in enumerate(rx):
         routes.append(struct(
-            frame = f.name,
+            pdu = f.pdu,
             direction = "rx",
             src_module = 1,
             src_module_pdu = j,  # CanIf Rx L-PDU

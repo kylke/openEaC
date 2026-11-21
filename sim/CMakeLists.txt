@@ -39,5 +39,10 @@ add_test(NAME upstream-copies-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/gather-upstream" --all --check)
 set_tests_properties(upstream-copies-up-to-date PROPERTIES LABELS "modules")
 
+# Network deliveries of vehicle makers are used as delivered (adr/0009).
+add_test(NAME network-deliveries-up-to-date
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
+set_tests_properties(network-deliveries-up-to-date PROPERTIES LABELS "networks")
+
 # Black-box Tests of the ECU Applications (adr/0008).
 add_subdirectory(blackbox)

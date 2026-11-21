@@ -2,7 +2,7 @@
 
 EasyXMen's PDU Router (`impl/BSWCode/PduR`, AUTOSAR 4.9) with the Upstream reference manual in `docs/`. `impl/` and `docs/` are copies written by `tools/gather-upstream PduR`; never edit them.
 
-- Config Source built-ins: the `communication` Domain (no PduR-specific built-in). PduR routes every Frame the Application's ECU sends (Com to CanIf) or receives (CanIf to Com).
+- Config Source built-ins: the `communication` Domain (no PduR-specific built-in). PduR routes the PDU of every Frame the Application's ECU sends (Com to CanIf) or receives (CanIf to Com).
 - `depends`: Common, Arti, Det, IStdLib, Os. `uses`: Com and CanIf, which it calls through its Config (`modules/modules.cmake`). The project provides `PduR_MemMap.h` and `SchM_PduR.h` (exclusive areas through the OS) through `exs::integration`, and `ComStack_Cfg.h` (`PduIdType`, `PduLengthType`: 16 bits).
 - `ecu_frames(objects)` in `generator/module.star` is the one place that decides which Frames the ECU sends and receives and their handle ids; the Com and CanIf Module Generators `load("@PduR", "ecu_frames")`.
 - No EcuM yet: the Application calls `PduR_Init(&PduR_PBConfigData)` (`PduR_PBcfg.h`) itself (see `sim/apps/com-smoke`).
@@ -37,7 +37,7 @@ Upstream features beyond R25-11:
 
 Learned from the PduR sources; Upstream ships no example Config. The Module Generator encodes them:
 
-- The Config is six files: `PduR_Cfg.h` (switches, sizes, id names `PduRConf_PduRSrcPdu_<Frame>`, `PduRConf_PduRDestPdu_<Frame>`), `PduR_Cfg.c` (`PduR_BswModuleConfigData`: the functions of Com and CanIf), `PduR_PBcfg.h` / `PduR_PBcfg.c` (`PduR_PBConfigData`), and one header per connected Module: `PduR_Com.h` (`PduR_ComTransmit`) and `PduR_CanIf.h` (`PduR_CanIfRxIndication`, `PduR_CanIfTxConfirmation`), mapped to PduR's generic `PduR_Transmit`, `PduR_IfRxIndication`, `PduR_IfTxConfirmation`.
+- The Config is six files: `PduR_Cfg.h` (switches, sizes, id names `PduRConf_PduRSrcPdu_<PDU>`, `PduRConf_PduRDestPdu_<PDU>`), `PduR_Cfg.c` (`PduR_BswModuleConfigData`: the functions of Com and CanIf), `PduR_PBcfg.h` / `PduR_PBcfg.c` (`PduR_PBConfigData`), and one header per connected Module: `PduR_Com.h` (`PduR_ComTransmit`) and `PduR_CanIf.h` (`PduR_CanIfRxIndication`, `PduR_CanIfTxConfirmation`), mapped to PduR's generic `PduR_Transmit`, `PduR_IfRxIndication`, `PduR_IfTxConfirmation`.
 - Source Pdu `i` has routing path `i` (`PduRRoutingTableRef[0].PduRRoutingPathRef[i]`); upper layers transmit and lower layers indicate with source ids, lower layers confirm with destination ids.
 - `PduRSrcModulePduIndex` / `PduRDestModulePduIndex` are the ids in the connected Module. Com numbers its I-PDUs in one range, received ones first: a sent Frame's Com id is the number of received Frames plus its Tx index.
 - `PduR_ConfigStd` is defined by Upstream (`PduR.c`), not by the Config.

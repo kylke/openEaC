@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check the network deliveries of vehicle makers (adr/0009).
+
+    tools/check-deliveries                    fail if a delivery was edited, or is
+                                              loaded outside of what it delivered
+    tools/check-deliveries --record <dir>     write <dir>/delivery.toml from the files
+                                              there (when a new delivery comes in)
+
+A delivery is a directory under sim/networks/ holding a delivery.toml:
+
+    name = "body network, delivery 1"     # how the vehicle maker names it
+    [files]
+    "body.star" = "<sha256>"              # every file of the delivery, nothing else
+
+The check fails when a listed file is missing or differs from its SHA-256, when
+the directory holds a file that is not listed, or when a Starlark file of the
+repository load()s a file of a delivery directory that is not listed.
+"""
+
+import argparse
+import hashlib
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NETWORKS = ROOT / "sim" / "networks"
+# Where Starlark files that may load() a delivery live.
+SOURCES = [ROOT / "sim", ROOT / "domains", ROOT / "modules"]
+SKIP = {"build", "generated", "__pycache__"}
+LOAD = re.compile(r'^\s*load\(\s*"([^"]+)"', re.MULTILINE)
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def files_of(directory):
+    return sorted(p.relative_to(directory).as_posix() for p in directory.rglob("*")
+                  if p.is_file() and p.name != "delivery.toml" and not SKIP & set(p.relative_to(directory).parts))
+
+
+def deliveries():
+    return sorted(p.parent for p in NETWORKS.rglob("delivery.toml"))
+
+
+def check():
+    errors = []
+    listed = {}
+    for directory in deliveries():
+        manifest = tomllib.loads((directory / "delivery.toml").read_text())
+        where = directory.relative_to(ROOT)
+        if not isinstance(manifest.get("name"), str) or not manifest["name"]:
+            errors.append(f"{where}/delivery.toml: needs a name")
+        files = manifest.get("files", {})
+        for name, digest in files.items():
+            path = directory / name
+            if not path.is_file():
+                errors.append(f"{where}/{name}: listed in delivery.toml, missing")
+            elif sha256(path) != digest:
+                errors.append(f"{where}/{name}: differs from the delivery (never edit a delivery: extend it)")
+        for name in files_of(directory):
+            if name not in files:
+                errors.append(f"{where}/{name}: not part of the delivery (put a Contributor's files in its own directory)")
+        listed[directory.resolve()] = {(directory / n).resolve() for n in files}
+
+    for base in SOURCES:
+        for star in base.rglob("*.star"):
+            if SKIP & set(star.relative_to(ROOT).parts):
+                continue
+            for target in LOAD.findall(star.read_text()):
+                if target.startswith("@"):
+                    continue
+                path = (star.parent / target).resolve()
+                for directory, files in listed.items():
+                    if directory in path.parents and path not in files:
+                        errors.append(f"{star.relative_to(ROOT)}: loads {target}, which is not part of the delivery in {directory.relative_to(ROOT)}")
+    for e in errors:
+        print(f"check-deliveries: {e}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+def record(directory):
+    directory = Path(directory).resolve()
+    manifest = directory / "delivery.toml"
+    name = tomllib.loads(manifest.read_text()).get("name") if manifest.exists() else None
+    if not name:
+        sys.exit(f"check-deliveries: {manifest}: write its name = \"...\" first")
+    lines = [f"name = {quote(name)}", "", "[files]"]
+    lines += [f"{quote(f)} = {quote(sha256(directory / f))}" for f in files_of(directory)]
+    manifest.write_text("\n".join(lines) + "\n")
+    return 0
+
+
+def quote(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--record", metavar="DIR", help="write DIR/delivery.toml from its files")
+    args = parser.parse_args()
+    sys.exit(record(args.record) if args.record else check())
+
+
+if __name__ == "__main__":
+    main()

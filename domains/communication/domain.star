@@ -3,24 +3,25 @@
 # Application implements, and how it uses the Signals it receives. Read by the Com,
 # PduR and CanIf Module Generators.
 #
-# The Network Description itself is a plain Starlark value built with network.star
-# (next to this file), which any Starlark engine can read. implements() declares its
-# buses, ECUs, Frames and Signals as objects ("bus", "ecu", "frame", "signal"), so
-# Module Generators read them like any other declaration.
+# The network itself is a plain Starlark value built with network.star (next to
+# this file): a Network Description, possibly extended by Network Extensions
+# (adr/0009). implements() declares its objects ("bus", "ecu", "frame", "pdu",
+# "signal"), so Module Generators read them like any other declaration.
 
 ON_TIMEOUT = ["keep", "init"]
 
 def implements(*, network: dict, ecu: str, buses: dict[str, str]):
-    """The Application is this ECU of network (a network(...) value of a Network
-    Description). buses: each bus the ECU is on -> the Target's CAN controller
+    """The Application is this ECU of network (a network(...) or extend(...)
+    value). buses: each bus the ECU is on -> the Target's CAN controller
     connected to it."""
-    if type(network) != "dict" or "frames" not in network:
-        error(None, "implements: network must be a network(...) value of a Network Description")
+    if type(network) != "dict" or "frames" not in network or "contributors" not in network:
+        error(None, "implements: network must be a network(...) or extend(...) value")
     for b in network["buses"]:
         declare("bus", name = b["name"], bitrate = b["bitrate"])
     for e in network["ecus"]:
-        declare("ecu", name = e)
+        declare("ecu", name = e["name"])
     for f in network["frames"]:
+        p = f["pdu"]
         declare(
             "frame",
             name = f["name"],
@@ -28,17 +29,18 @@ def implements(*, network: dict, ecu: str, buses: dict[str, str]):
             id = f["id"],
             sender = f["sender"],
             length = f["length"],
-            send = f["send"],
-            period_ms = f["period_ms"],
+            pdu = p["name"],
         )
-        for sig in f["signals"]:
+        declare("pdu", name = p["name"], frame = f["name"], send = p["send"], period_ms = p["period_ms"])
+        for sig in p["signals"]:
             declare(
                 "signal",
                 name = sig["name"],
-                frame = f["name"],
+                pdu = p["name"],
                 start_bit = sig["start_bit"],
                 bits = sig["bits"],
-                receivers = sig["receivers"],
+                receivers = list(sig["receivers"]),
+                timeout_ms = {e: r["timeout_ms"] for e, r in sig["receivers"].items() if r["timeout_ms"] != None},
                 byte_order = sig["byte_order"],
                 signed = sig["signed"],
                 init = sig["init"],
@@ -49,19 +51,16 @@ def receive(
         *,
         signal: str,
         notify: str | None = None,
-        timeout_ms: int | None = None,
         timeout_notify: str | None = None,
         on_timeout: str = "keep"):
-    """How the Application uses a Signal it receives. notify: void f(void) called
-    when the Signal is received. timeout_ms: the Signal is timed out when its frame
-    has not been received for that long (after start and after each reception).
-    timeout_notify: void f(void) called then. on_timeout: "keep" the last value,
-    or go back to "init"."""
+    """How the Application's software uses a Signal it receives. notify: void
+    f(void) called when the Signal is received. timeout_notify: void f(void)
+    called when the Signal times out (the timeout of the ECU's receiver in the
+    network). on_timeout: "keep" the last value, or go back to "init"."""
     declare(
         "receive",
         signal = signal,
         notify = notify,
-        timeout_ms = timeout_ms,
         timeout_notify = timeout_notify,
         on_timeout = on_timeout,
     )
@@ -82,6 +81,7 @@ def _check(objects):
     buses = {b.name: b for b in objects.get("bus", [])}
     ecus = {e.name: e for e in objects.get("ecu", [])}
     frames = {f.name: f for f in objects.get("frame", [])}
+    pdus = {p.name: p for p in objects.get("pdu", [])}
     signals = {s.name: s for s in objects.get("signal", [])}
     settings = objects.get("communication", [])
     controllers = {c.name: c for c in objects.get("can_controller", [])}
@@ -99,9 +99,9 @@ def _check(objects):
         if ms % main_period != 0:
             error(obj, "%s (%d ms) is not a multiple of the main function period (%d ms, communication())" % (what, ms, main_period))
 
-    for f in frames.values():
-        if f.period_ms != None:
-            multiple_of_main(f, "frame `%s`: period_ms" % f.name, f.period_ms)
+    for p in pdus.values():
+        if p.period_ms != None:
+            multiple_of_main(p, "pdu `%s`: period_ms" % p.name, p.period_ms)
 
     role = roles[0] if roles else None
     if role != None:
@@ -119,9 +119,14 @@ def _check(objects):
             seen[c] = b
         for f in frames.values():
             sends = f.sender == role.ecu
-            receives = [s for s in signals.values() if s.frame == f.name and role.ecu in s.receivers]
+            receives = [s for s in signals.values() if s.pdu == f.pdu and role.ecu in s.receivers]
             if (sends or receives) and f.bus not in role.buses:
                 error(role, "implements: `%s` %s frame `%s` on bus `%s`, which is not in buses" % (role.ecu, "sends" if sends else "receives", f.name, f.bus))
+
+    if role != None:
+        for s in signals.values():
+            if role.ecu in s.timeout_ms:
+                multiple_of_main(s, "signal `%s`: timeout_ms of receiver `%s`" % (s.name, role.ecu), s.timeout_ms[role.ecu])
 
     received = {}
     for r in objects.get("receive", []):
@@ -136,9 +141,7 @@ def _check(objects):
             error(r, "receive: `%s` is not a receiver of signal `%s`" % (role.ecu, r.signal))
         _check_function(r, "receive: notify", r.notify)
         _check_function(r, "receive: timeout_notify", r.timeout_notify)
-        if r.timeout_ms != None:
-            multiple_of_main(r, "receive `%s`: timeout_ms" % r.signal, r.timeout_ms)
-        elif r.timeout_notify != None or r.on_timeout != "keep":
-            error(r, "receive `%s`: timeout_notify and on_timeout need timeout_ms" % r.signal)
+        if role.ecu not in signals[r.signal].timeout_ms and (r.timeout_notify != None or r.on_timeout != "keep"):
+            error(r, "receive `%s`: timeout_notify and on_timeout need a timeout: `%s`'s receiver of the Signal has no timeout_ms in the network" % (r.signal, role.ecu))
         if r.on_timeout not in ON_TIMEOUT:
             error(r, "receive `%s`: unknown on_timeout `%s` (use %s)" % (r.signal, r.on_timeout, ", ".join(ON_TIMEOUT)))

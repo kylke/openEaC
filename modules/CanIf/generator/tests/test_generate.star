@@ -4,6 +4,8 @@
 load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
 
 NET = network(
+    language = 1,
+    contributor = "oem",
     buses = [bus(name = "Body"), bus(name = "Chassis")],
     ecus = ["Door", "Bcm"],
     frames = [

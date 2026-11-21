@@ -2,7 +2,7 @@
 
 EasyXMen's COM (`impl/BSWCode/Com`, AUTOSAR 4.9) with the Upstream reference manual in `docs/`. `impl/` and `docs/` are copies written by `tools/gather-upstream Com`; never edit them.
 
-- Config Source built-ins: the `communication` Domain: `implements(network, ecu, buses)` with a Network Description value (`domains/communication/network.star`: `network`, `bus`, `frame`, `signal`; adr/0008), `receive` and `communication`.
+- Config Source built-ins: the `communication` Domain: `implements(network, ecu, buses)` with a network value (`domains/communication/network.star`: a Network Description from `network`, `bus`, `frame`, `pdu`, `signal`, `receiver`, possibly extended by Network Extensions with `extend`; adr/0008, adr/0009), `receive` and `communication`.
 - `depends`: Common, Arti, Det, IStdLib, Os (`SchM_Com.h`), PduR (`PduR_Com.h`, and `ecu_frames`). The project provides `Com_MemMap.h` and `SchM_Com.h` (exclusive areas through the OS) through `exs::integration`.
 - No EcuM, ComM or BswM yet: the Application calls `Com_Init(&Com_PBConfig)`, then `Com_IpduGroupStart(ComConf_ComIPduGroup_Rx, TRUE)`, `Com_IpduGroupStart(ComConf_ComIPduGroup_Tx, TRUE)` and `Com_EnableReceptionDM(ComConf_ComIPduGroup_Rx)`, and calls `Com_MainFunctionRx(0u)` and `Com_MainFunctionTx(0u)` every `communication(main_period_ms)` (see `sim/apps/com-smoke`).
 - The Application reads and writes Signals with `Com_ReceiveSignal` / `Com_SendSignal` and the id names `ComConf_ComSignal_<Signal>`. A Signal's C type follows its size: `boolean` for 1 unsigned bit, else the smallest `uint8/16/32/64` or `sint8/16/32/64` that holds it.
@@ -29,26 +29,26 @@ Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_COM`, chapter 10. Times are converted to 
 | `ComConfig/ComMainFunctionRx/ComMainRxTimeBase`, `ComMainFunctionTx/ComMainTxTimeBase` | declared | `communication(main_period_ms)`, default 10 ms; one Rx and one Tx main function |
 | `ComMainFunctionRx/ComMainRxPartitionRef`, `ComMainFunctionTx/ComMainTxPartitionRef`, `ComMainFunctionTx/ComPreparationNotification` | not supported yet | One partition |
 | `ComConfig/ComMainFunctionRouteSignals`, `ComIPdu/ComMainFunctionRouteSignalsRef`, `ComConfig/ComGwMapping` (all of it) | not supported yet | No signal gateway |
-| `ComIPdu` (`ComIPduHandleId`, `ComIPduDirection`, `ComPduIdRef`, `ComIPduSignalRef`, `ComIPduMainFunctionRef`) | derived | One I-PDU per Frame the ECU sends or receives (`ecu_frames`); ids `ComConf_ComIPdu_<Frame>`, received ones first |
+| `ComIPdu` (`ComIPduHandleId`, `ComIPduDirection`, `ComPduIdRef`, `ComIPduSignalRef`, `ComIPduMainFunctionRef`) | derived | One I-PDU per PDU of a Frame the ECU sends or receives (`ecu_frames`; a Frame carries one PDU); ids `ComConf_ComIPdu_<PDU>`, received ones first |
 | `ComIPdu/ComIPduSignalProcessing` | derived | `DEFERRED`: received Signals are processed and notified in `Com_MainFunctionRx` |
 | `ComIPdu/ComIPduCallout`, `ComIPduTriggerTransmitCallout`, `ComIPduSignalGroupRef` | not supported yet | |
-| `ComTxIPdu/ComTxModeTrue/ComTxMode` (`ComTxModeMode`, `ComTxModeTimePeriod`) | declared | `frame(send, period_ms)`: `"periodic"` is `PERIODIC`, `"on_change"` is `DIRECT` without repetitions, `"mixed"` is `MIXED` without repetitions |
+| `ComTxIPdu/ComTxModeTrue/ComTxMode` (`ComTxModeMode`, `ComTxModeTimePeriod`) | declared | `pdu(send, period_ms)` (or `frame(send, period_ms)`, the one-PDU shortcut): `"periodic"` is `PERIODIC`, `"on_change"` is `DIRECT` without repetitions, `"mixed"` is `MIXED` without repetitions |
 | `ComTxMode/ComTxModeTimeOffset` | derived | 0: the first periodic transmission is in the first `Com_MainFunctionTx` after the group starts |
 | `ComTxMode/ComTxModeNumberOfRepetitions`, `ComTxModeRepetitionPeriod` | not supported yet | No repetitions |
 | `ComTxIPdu/ComTxModeFalse` | not supported yet | No transmission mode selection (needs filters) |
 | `ComTxIPdu/ComTxIPduUnusedAreasDefault` | derived | 0 |
 | `ComTxIPdu/ComTxIPduClearUpdateBit`, `ComSignal/ComUpdateBitPosition` | not supported yet | No update bits |
 | `ComSignal` (`ComHandleId`, `ComBitPosition`, `ComBitSize`, `ComSignalEndianness`, `ComSignalType`, `ComSignalInitValue`) | declared | `signal(start_bit, bits, byte_order, signed, init)`; `ComBitPosition` is the least significant bit for both byte orders, as AUTOSAR; the type follows the size; ids `ComConf_ComSignal_<Signal>`, numbered per direction |
-| `ComSignal/ComTransferProperty` | derived | `PENDING` in periodic Frames, `TRIGGERED_ON_CHANGE` in on-change and mixed ones |
+| `ComSignal/ComTransferProperty` | derived | `PENDING` in periodic PDUs, `TRIGGERED_ON_CHANGE` in on-change and mixed ones |
 | `ComSignal/ComSignalLength` (`UINT8_N`, `UINT8_DYN`) | not supported yet | Numbers and booleans only; `FLOAT32/64` neither |
-| `ComSignal/ComTimeout`, `ComFirstTimeout` | declared | `receive(timeout_ms)`; the first timeout is the same; the I-PDU monitors the shortest timeout of its Signals |
-| `ComSignal/ComRxDataTimeoutAction` | declared | `receive(on_timeout)`: `"keep"` is `NONE`, `"init"` is `REPLACE` |
+| `ComSignal/ComTimeout`, `ComFirstTimeout` | declared | The `timeout_ms` of the ECU's receiver of the Signal in the network: `signal(receivers = {ecu: receiver(timeout_ms)})`, or set by a Network Extension (`extend(receivers = ...)`); the first timeout is the same; the I-PDU monitors the shortest timeout of its Signals |
+| `ComSignal/ComRxDataTimeoutAction` | declared | `receive(on_timeout)`: `"keep"` (default, also without `receive`) is `NONE`, `"init"` is `REPLACE` |
 | `ComSignal/ComTimeoutSubstitutionValue` (action `SUBSTITUTE`) | not supported yet | |
 | `ComSignal/ComFilter` (all of it) | not supported yet | |
 | `ComSignal/ComSignalDataInvalidValue`, `ComDataInvalidAction` | not supported yet | |
 | `ComSignal/ComInitialValueOnly` | not supported yet | |
 | `ComSignal/ComDemEventParameterRefs` | not supported yet | No Dem Module |
-| `ComSignal/ComSystemTemplateSystemSignalRef` | not supported yet | No System Template: the Network Description replaces it |
+| `ComSignal/ComSystemTemplateSystemSignalRef` | not supported yet | No System Template: the network model (adr/0009) replaces it |
 | `ComConfig/ComUserModule`, `ComUserModuleCnf/ComUserSignal`, `ComUserCallback` (`ComUserCallbackName`, `ComUserCallbackType` `COM_RX_ACK`) | declared | `receive(notify)`: `void f(void)` called when the Signal is received |
 | `ComUserCallback` type `COM_RX_TOUT` | declared | `receive(timeout_notify)`, called on each timeout |
 | `ComUserCallback` types `COM_RX_INV`, `COM_TX_ACK`, `COM_TX_ERR`, `COM_TX_TOUT`, `ComUserIPdu`, `ComUserSignalGroup` | not supported yet | |

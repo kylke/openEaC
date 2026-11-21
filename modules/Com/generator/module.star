@@ -3,9 +3,10 @@
 # Config. See ../README.md for how each AUTOSAR parameter maps to the Config
 # Source.
 #
-# Reads the Communication Domain through PduR's ecu_frames: each Frame the ECU
-# sends is a Tx I-PDU, each Frame it receives an Rx I-PDU, with the same ids as
-# in PduR and CanIf. Signals are numbered per direction, Frame by Frame. One Rx
+# Reads the Communication Domain through PduR's ecu_frames: the PDU of each Frame
+# the ECU sends is a Tx I-PDU, of each Frame it receives an Rx I-PDU, with the
+# same ids as in PduR and CanIf. Signal timeouts are those of the ECU's receivers
+# in the network; receive() adds the software's notifications and reaction. Signals are numbered per direction, Frame by Frame. One Rx
 # and one Tx main function, one Rx and one Tx I-PDU group, one partition.
 
 load("@PduR", "ecu_frames")
@@ -64,7 +65,7 @@ def _bits(s):
     return out
 
 def _pack(f, values):
-    """The bytes of Frame f with each Signal at its value (default: init)."""
+    """The bytes of the PDU of Frame f with each Signal at its value (default: init)."""
     data = [0] * f.length
     for s in f.signals:
         raw = values.get(s.name, s.init) & _mask(s.bits)
@@ -139,17 +140,18 @@ def generate(objects):
                 base = entry,
                 notify = r.notify if r else None,
             ))
-            if r and r.timeout_ms != None:
+            timeout_ms = s.timeout_ms.get(frames.ecu)
+            if timeout_ms != None:
                 timeouts.append(struct(
                     signal = len(rx_signals) - 1,
                     name = s.name,
-                    cycles = _cycles(r, "receive `%s`: timeout_ms" % s.name, r.timeout_ms, period),
-                    action = "COM_TIMEOUT_ACTION_REPLACE" if r.on_timeout == "init" else "COM_TIMEOUT_ACTION_NONE",
-                    notify = r.timeout_notify,
+                    cycles = _cycles(s, "signal `%s`: timeout_ms" % s.name, timeout_ms, period),
+                    action = "COM_TIMEOUT_ACTION_REPLACE" if r and r.on_timeout == "init" else "COM_TIMEOUT_ACTION_NONE",
+                    notify = r.timeout_notify if r else None,
                 ))
         own = timeouts[first_timeout:]
         rx_ipdus.append(struct(
-            name = f.name,
+            name = f.pdu,
             length = f.length,
             buffer_offset = offset,
             signals_start = first,
@@ -183,11 +185,11 @@ def generate(objects):
         if f.period_ms != None:
             period_ref = len(periods)
             periods.append(struct(
-                frame = f.name,
-                cycles = _cycles(f, "frame `%s`: period_ms" % f.name, f.period_ms, period),
+                pdu = f.pdu,
+                cycles = _cycles(f, "pdu `%s`: period_ms" % f.pdu, f.period_ms, period),
             ))
         tx_ipdus.append(struct(
-            name = f.name,
+            name = f.pdu,
             length = f.length,
             buffer_offset = offset,
             signals_start = first,

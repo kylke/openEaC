@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Rest of Bus: the ECUs of a network other than the one under test, sending
-their Frames as the Network Description says (host clock)."""
+their Frames as the network says (host clock)."""
 import threading
 import time
 
@@ -16,7 +16,7 @@ class RestOfBus:
         self.network = network
         self.channels = channels
         self.frames = [f for f in network.frames.values() if f["sender"] != ecu and f["bus"] in channels]
-        self.values = {s["name"]: s["init"] for f in self.frames for s in f["signals"]}
+        self.values = {s["name"]: s["init"] for f in self.frames for s in f["pdu"]["signals"]}
         self.silent = set()  # ECU names
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -33,7 +33,7 @@ class RestOfBus:
                     changed.add(self.network.frame_of[name]["name"])
                 self.values[name] = value
         for f in self.frames:
-            if f["name"] in changed and f["send"] in ("on_change", "mixed"):
+            if f["name"] in changed and f["pdu"]["send"] in ("on_change", "mixed"):
                 self._send(f)
 
     def silence(self, ecu):
@@ -46,19 +46,19 @@ class RestOfBus:
         if f["sender"] in self.silent:
             return
         with self._lock:
-            data = encode(f, {s["name"]: self.values[s["name"]] for s in f["signals"]})
+            data = encode(f, {s["name"]: self.values[s["name"]] for s in f["pdu"]["signals"]})
         self.channels[f["bus"]].send(f["id"], data)
 
     def _run(self):
         start = time.monotonic()
-        periodic = [f for f in self.frames if f["send"] in ("periodic", "mixed")]
+        periodic = [f for f in self.frames if f["pdu"]["send"] in ("periodic", "mixed")]
         due = {f["name"]: start for f in periodic}
         while not self._stop.is_set():
             now = time.monotonic()
             for f in periodic:
                 if now >= due[f["name"]]:
                     self._send(f)
-                    due[f["name"]] += f["period_ms"] / 1000.0
+                    due[f["name"]] += f["pdu"]["period_ms"] / 1000.0
             next_due = min(due.values(), default=now + 0.1)
             self._stop.wait(max(0.0, next_due - time.monotonic()))
 

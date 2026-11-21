@@ -17,7 +17,14 @@ APPS_DIR = os.environ.get("EXS_APPS_DIR", os.path.join(SIM_DIR, "build", "mps2-a
 
 @pytest.fixture(scope="session")
 def body():
-    return load_network(os.path.join(SIM_DIR, "networks", "body.star"), "BODY")
+    """The vehicle maker's Network Description."""
+    return load_network(os.path.join(SIM_DIR, "networks", "oem", "body.star"), "BODY")
+
+
+@pytest.fixture(scope="session")
+def door_network():
+    """The body network as the Door's supplier extends it: what the Door implements."""
+    return load_network(os.path.join(SIM_DIR, "networks", "door-supplier", "door.star"), "DOOR")
 
 
 def ecu_application(name, buses):
@@ -37,8 +44,8 @@ def door():
 
 
 @pytest.fixture
-def bcm(body, door):
+def bcm(door_network, door):
     """The Bcm, the rest of the body network around the Door."""
-    rest = RestOfBus(body, "Door", door.channels).start()
+    rest = RestOfBus(door_network, "Door", door.channels).start()
     yield rest
     rest.stop()

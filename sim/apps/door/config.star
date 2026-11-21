@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-# Config Source of the Door ECU Application: the Door ECU of the body network, its
-# CAN bus a Bus Channel of the Target. generated/config/ is generated from this file.
+# Config Source of the Door ECU Application: the Door ECU of the body network, as
+# its supplier extends it, its CAN bus a Bus Channel of the Target.
+# generated/config/ is generated from this file.
 
-load("../../networks/body.star", "BODY")
+load("../../networks/door-supplier/door.star", "DOOR")
 
-implements(network = BODY, ecu = "Door", buses = {"Body": "CAN0"})
+implements(network = DOOR, ecu = "Door", buses = {"Body": "CAN0"})
 
 communication(main_period_ms = 10)
 receive(
     signal = "LockRequest",
     notify = "Door_LockRequestReceived",
-    timeout_ms = 200,
     timeout_notify = "Door_LockRequestLost",
     on_timeout = "init",
 )
