@@ -6,7 +6,7 @@ normal Linux laptop.
 
 ## Quick start
 
-Needs `git` and rootless `podman`. Everything else runs in a container.
+Needs `git` and rootless `podman`. Everything else runs in a container. The Black-box Tests need the Network Simulator, the `tools/netsim` submodule, whose repository is private for now: you need read access to it. A clone made before the submodule was added gets it with `git submodule update --init tools/netsim`.
 On Windows, use WSL: install podman inside the WSL distribution and run `tools/dev` from a WSL shell.
 
 ```
@@ -27,20 +27,20 @@ Generator. Expected end of output: `100% tests passed`.
 | `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Common`, `Arti`, libraries): Upstream copies, docs, Module Generator, CMake, Module Tests (`tests/`) |
 | `testbed/` | Test Bed: the CMake project, ECU Applications (`apps/`), networks (`networks/`: the OEM's Network Description (its Delivery) and the Contributors' Network Extensions), Targets (`targets/`), the Module Test Library, Black-box Tests (`blackbox/`) |
 | `spec/` | Protocols with tools outside this repository: the Bus Channel (`bus-channel.md`) |
-| `tools/` | Dev container, `tools/dev`, `tools/gather-upstream`, `tools/check-deliveries` |
+| `tools/` | Dev container, `tools/dev`, `tools/gather-upstream`, `tools/check-deliveries`, the Network Simulator (`netsim/`, submodule) |
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |
 | `GLOSSARY.md`, `adr/` | Vocabulary and decisions |
 
 ## Network Simulator
 
-The Network Simulator (`netsim`) is in its own repository, next to this one. It is the Bus Side of the Bus Channels: it plays the Rest of Bus around an ECU Application running here and prints the Trace. For example, around the Door, once the Test Bed is built:
+The Network Simulator (`netsim`) is in its own repository; the Black-box Tests use it as the `tools/netsim` submodule. It is the Bus Side of the Bus Channels: it plays the Rest of Bus around an ECU Application running here and prints the Trace. It runs on the host, with [uv](https://docs.astral.sh/uv/) (Python 3.11+). For example, around the Door, once the Test Bed is built, from this repository's root:
 
 ```
-netsim rest-of-bus --network testbed/networks/door-supplier/door.star --ecu Door \
+uv run --project tools/netsim netsim rest-of-bus --network testbed/networks/door-supplier/door.star --ecu Door \
     --channel Body=testbed/build/mps2-an386/apps/door/door.can0.sock
 ```
 
-then, from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run`. The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container.
+then, also from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run`. The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container.
 
 ## License
 

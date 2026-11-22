@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Black-box Tests of this repository's ECU Applications. ctest (blackbox/
-CMakeLists.txt) sets EAC_TESTBED_DIR (the testbed/ sources) and EAC_APPS_DIR (the built
-Applications)."""
+"""Black-box Tests of this repository's ECU Applications, played by the Network
+Simulator (netsim, the tools/netsim submodule). ctest (blackbox/CMakeLists.txt) sets
+EAC_TESTBED_DIR (the testbed/ sources) and EAC_APPS_DIR (the built Applications)."""
 import os
 import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+NETSIM_SRC = os.path.join(os.path.dirname(__file__), "..", "..", "..", "tools", "netsim", "src")
+if not os.path.isdir(os.path.join(NETSIM_SRC, "netsim")):
+    sys.exit(f"Network Simulator not found in {os.path.normpath(NETSIM_SRC)}: run git submodule update --init tools/netsim")
+sys.path.insert(0, NETSIM_SRC)
 
-from harness import Ecu, RestOfBus, load_network  # noqa: E402
+from netsim import Ecu, RestOfBus, load_network  # noqa: E402
 
 SIM_DIR = os.environ.get("EAC_TESTBED_DIR", os.path.join(os.path.dirname(__file__), "..", ".."))
 APPS_DIR = os.environ.get("EAC_APPS_DIR", os.path.join(SIM_DIR, "build", "mps2-an386", "apps"))
@@ -32,7 +35,7 @@ def ecu_application(name, buses):
     (its implements(buses), through the Target Description)."""
     directory = os.path.join(APPS_DIR, name)
     return Ecu(
-        run=os.path.join(directory, f"{name}-run"),
+        os.path.join(directory, f"{name}-run"),
         channels={bus: os.path.join(directory, f"{name}.can{controller}.sock") for bus, controller in buses.items()},
     )
 

@@ -4,7 +4,7 @@ status: accepted, amends ADR-0008
 
 # One network model, extended by Contributors
 
-The vehicle maker (OEM) delivers the Network Description of a vehicle network; each supplier must use it unchanged, yet needs to add to it: a timeout on a Signal it receives, a Frame of its own for calibration, a Receiver the OEM did not list. AUTOSAR spreads this over three models in two different ARXML schemas (System Description, ECU Extract, ECU Configuration), each derived from the one before. Here there is **one model**: the OEM's Network Description and the **Network Extensions** of each **Contributor** (OEM, suppliers) are Starlark values of the same shape, built with the same `network.star`, and every reader (Config Generator, Black-box harness, Network Simulator) reads the last one of a chain.
+The vehicle maker (OEM) delivers the Network Description of a vehicle network; each supplier must use it unchanged, yet needs to add to it: a timeout on a Signal it receives, a Frame of its own for calibration, a Receiver the OEM did not list. AUTOSAR spreads this over three models in two different ARXML schemas (System Description, ECU Extract, ECU Configuration), each derived from the one before. Here there is **one model**: the OEM's Network Description and the **Network Extensions** of each **Contributor** (OEM, suppliers) are Starlark values of the same shape, built with the same `network.star`, and every reader (Config Generator, Network Simulator) reads the last one of a chain.
 
 ## Decisions
 

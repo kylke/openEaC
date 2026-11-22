@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009; its Scenarios are replaced by Module Tests (ADR-0010)
+status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009; its Scenarios are replaced by Module Tests (ADR-0010); the Network Simulator now exists, in its own repository, and the Black-box Tests use it
 ---
 
 # ECUs talk to a bus outside the emulator, through Bus Channels
@@ -11,7 +11,7 @@ So there are two kinds of Application:
 - an **ECU Application** implements one ECU of a Network Description and contains no test code. Each CAN controller it uses is a **Bus Channel**: a byte stream the emulator exposes to the host;
 - a **Scenario** (ADR-0007) keeps its bus inside the ELF: the Scenario code is the far end of the CAN driver, on the same emulated clock. Scenarios stay: they are deterministic, fast, and see what a black box hides (OS scheduling, Det reports).
 
-ECU Applications are tested by **Black-box Tests** on the host (Python, pytest, `testbed/blackbox/`): they start the emulator, connect to its Bus Channels and console, play the **Rest of Bus** (the other ECUs, from the Network Description) and check what the ECU sends. Their harness is the seed of the Network Simulator and moves to its repository once its interfaces settle.
+ECU Applications are tested by **Black-box Tests** on the host (Python, pytest, `testbed/blackbox/`): they start the emulator, connect to its Bus Channels and console, play the **Rest of Bus** (the other ECUs, from the Network Description) and check what the ECU sends. They started with a harness of their own, the seed of the Network Simulator; it moved to the Simulator's repository, and the Black-box Tests now use the Network Simulator, whose repository is the submodule `tools/netsim`, pinned at a commit.
 
 ## Decisions
 

@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from harness import decode
+from netsim import decode
 
 PERIOD_US = 100_000
 TOLERANCE_US = 1_000  # task scheduling in the ECU, not host jitter: times are ECU times

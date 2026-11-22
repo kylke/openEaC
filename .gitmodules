@@ -4,3 +4,6 @@
 [submodule "docs"]
 	path = docs
 	url = https://atomgit.com/easyxmen/docs.git
+[submodule "tools/netsim"]
+	path = tools/netsim
+	url = ../openEaC_netSim.git
