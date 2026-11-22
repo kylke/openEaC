@@ -22,7 +22,10 @@ include(cmake/Eac.cmake)
 include(targets/${EAC_TARGET}/target.cmake)
 include(../modules/modules.cmake)
 
-add_subdirectory(libs/scenario)
+add_subdirectory(libs/module-test)
+
+# Module Tests (adr/0010): modules/<Name>/tests/<test>/, on this Target.
+eac_add_module_tests()
 
 # Every directory under apps/ is an Application.
 file(GLOB app_dirs LIST_DIRECTORIES true "${PROJECT_SOURCE_DIR}/apps/*")

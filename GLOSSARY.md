@@ -39,7 +39,7 @@ _Avoid_: BSP, board support
 ## Running
 
 **Test Bed**:
-The emulated project that builds Applications from Modules on Targets: ECU Applications, and Scenarios that prove the Modules work in a real integration.
+The emulated project that builds Applications from Modules on Targets and runs their tests: the Module Tests of every Module, and the ECU Applications with their Black-box Tests.
 _Avoid_: PoC, demo, example project
 
 **Target**:
@@ -47,24 +47,28 @@ A specific emulated (or, later, physical) board with its CPU and memory map that
 _Avoid_: platform, machine, board (when the build variant is meant); a build-system target is always called a "CMake target"
 
 **Target Services**:
-The small interface every Target implements so that Applications never touch board registers: writing to the console, and ending the run with a status (how a Scenario reports pass or fail).
+The small interface every Target implements so that Applications never touch board registers: writing to the console, and ending the run with a status (how a Module Test reports pass or fail).
 _Avoid_: HAL, BSP, runtime
 
 **Simulated Controller**:
-A CAN driver of an emulated Target that stands in for a CAN controller and its bus, since the emulator has none.
+A CAN driver of an emulated Target that plays a CAN controller, since the emulator has none; its bus is always a Bus Channel.
 _Avoid_: virtual CAN, fake driver
 
 **Application**:
 A concrete program built on top of the OS for one Target, made of its own tasks plus its own Config.
 _Avoid_: example, demo, project
 
-**Scenario**:
-An Application whose purpose is to check behaviour automatically and report pass or fail; its checks run inside the ELF.
-_Avoid_: test case, test app
+**Module Test**:
+A white-box test of one Module: an Application whose checks run inside the ELF, with only the Modules it needs and no bus; it lives in its Module.
+_Avoid_: Scenario, unit test
 
-**Scenario Library**:
-The on-target functions Scenarios use to check behaviour and report one pass or fail verdict.
-_Avoid_: test framework, helpers
+**Stand-in**:
+Test code that defines the functions of a Module next to the one a Module Test checks, so that Module is configured but not built.
+_Avoid_: mock, stub, fake
+
+**Module Test Library**:
+The on-target functions Module Tests use to check behaviour and report one pass or fail verdict.
+_Avoid_: Scenario Library, test framework, helpers
 
 **ECU Application**:
 An Application that implements one ECU of a Network Description and contains no test code; its buses leave the emulator through Bus Channels.
@@ -186,8 +190,12 @@ _Avoid_: CompuMethod, scaling, encoding
 The byte stream through which an emulated CAN controller's Frames leave the emulator (on `mps2-an386`, a UART exposed as a socket).
 _Avoid_: virtual bus, tunnel, CAN socket
 
+**Bus Side**:
+The program at the other end of a Bus Channel (a Black-box Test's Harness, later the Network Simulator).
+_Avoid_: far end, peer
+
 **Rest of Bus**:
-The other ECUs of a Network Description, simulated on the bus side of a Bus Channel.
+The other ECUs of a Network Description, simulated by the Bus Side of a Bus Channel.
 _Avoid_: residual bus, restbus, peer
 
 ## Integration

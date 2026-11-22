@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Target Services for Applications: the small, board-independent interface every
- * Target implements (console output, ending the run). Applications and the Scenario
- * Library depend on this header only, never on board registers.
+ * Target implements (console output, ending the run). Applications and the Module
+ * Test Library depend on this header only, never on board registers.
  */
 #ifndef TARGET_H
 #define TARGET_H

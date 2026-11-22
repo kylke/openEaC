@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The Signal codec gives the bytes the com-smoke Scenario checks on target."""
+"""The Signal codec gives the bytes the com-signals Module Test checks on target
+(same Signal shapes as DoorStatus)."""
 from harness import decode, encode, physical, raw
 
 

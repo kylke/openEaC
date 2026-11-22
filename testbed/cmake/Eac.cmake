@@ -19,13 +19,18 @@ target_include_directories(eac_integration INTERFACE "${PROJECT_SOURCE_DIR}/inte
 #     MODULES <Name...>       Modules the Application uses (their dependencies come along)
 #     [CONFIG_SOURCE <file>]  Config Source; the Config is generated/config/<Module>/ next to it.
 #                             Adds config-<name> (regenerate) and config-<name>-up-to-date (test)
-#     [LIBRARIES <lib...>]    extra libraries (e.g. eac::scenario)
-#     [SCENARIO]              a Scenario: its checks run inside the ELF, its buses stay
-#                             in the ELF (the Scenario is their far end), and it is
-#                             registered as a ctest test that passes when the run exits 0
-#     [TIMEOUT <seconds>]     Scenario timeout (default 10)
+#     [LIBRARIES <lib...>]    extra libraries (e.g. eac::module_test)
+#     [MODULE_TEST]           a Module Test (adr/0010): its checks run inside the ELF, it has
+#                             no bus, and it is registered as a ctest test that passes
+#                             when the run exits 0
+#     [STANDS_IN_FOR <Name...>]  Modules (or Can, the CAN driver) whose functions the
+#                             Application's code defines: still configured, their headers
+#                             and Config headers used, their sources not built
+#     [CAN_DRIVER <target>]   the CAN driver CanIf uses instead of the Target's (Can.h),
+#                             for a Module Test that plays it
+#     [TIMEOUT <seconds>]     Module Test timeout (default 10)
 # )
-# Without SCENARIO, an ECU Application (adr/0008): no test code, each CAN
+# Without MODULE_TEST, an ECU Application (adr/0008): no test code, each CAN
 # controller is a Bus Channel served on <build>/apps/<name>/<name>.canN.sock, and
 # the emulator waits for a client on each before it starts; it runs until stopped.
 # Builds <name>.elf for the current Target, plus:
@@ -34,7 +39,7 @@ target_include_directories(eac_integration INTERFACE "${PROJECT_SOURCE_DIR}/inte
 #   <name>-run    (ECU Application) script next to the ELF: run it in the emulator,
 #                 console on stdout; what Black-box Tests start
 function(eac_add_application name)
-    cmake_parse_arguments(ARG "SCENARIO" "CONFIG_SOURCE;TIMEOUT" "SOURCES;MODULES;LIBRARIES" ${ARGN})
+    cmake_parse_arguments(ARG "MODULE_TEST" "CONFIG_SOURCE;TIMEOUT;CAN_DRIVER" "SOURCES;MODULES;LIBRARIES;STANDS_IN_FOR" ${ARGN})
     if(NOT ARG_MODULES)
         message(FATAL_ERROR "eac_add_application(${name}): MODULES is required")
     endif()
@@ -59,13 +64,13 @@ function(eac_add_application name)
         set_tests_properties(config-${name}-up-to-date PROPERTIES TIMEOUT 900 LABELS "config")
     endif()
 
-    # Its kind picks the far end of its buses (adr/0008): inside the ELF for a
-    # Scenario, Bus Channels out of the emulator for an ECU Application.
-    if(ARG_SCENARIO)
-        set_property(GLOBAL PROPERTY EAC_APPLICATION_${name}_KIND SCENARIO)
+    set_property(GLOBAL PROPERTY EAC_APPLICATION_${name}_MODULE_TEST ${ARG_MODULE_TEST})
+    set_property(GLOBAL PROPERTY EAC_APPLICATION_${name}_STANDS_IN_FOR ${ARG_STANDS_IN_FOR})
+    set_property(GLOBAL PROPERTY EAC_APPLICATION_${name}_CAN_DRIVER ${ARG_CAN_DRIVER})
+    # A Module Test has no bus; an ECU Application's buses are Bus Channels (adr/0008).
+    if(ARG_MODULE_TEST)
         set(emulator ${EAC_TARGET_EMULATOR})
     else()
-        set_property(GLOBAL PROPERTY EAC_APPLICATION_${name}_KIND ECU)
         eac_target_ecu_emulator(emulator "${CMAKE_CURRENT_BINARY_DIR}/${name}")
     endif()
 
@@ -94,7 +99,7 @@ function(eac_add_application name)
     # terminal, gdb attached in the foreground. An ECU Application's emulator opens
     # the gdb server only once a client is connected to each Bus Channel.
     list(JOIN emulator " " emulator_cmd)
-    if(ARG_SCENARIO)
+    if(ARG_MODULE_TEST)
         set(wait_for_gdb "")
     else()
         set(wait_for_gdb "echo \"${name}-debug: connect a client to each Bus Channel (${CMAKE_CURRENT_BINARY_DIR}/${name}.canN.sock); gdb attaches then\" >&2
@@ -118,7 +123,7 @@ ${wait_for_gdb}arm-none-eabi-gdb -q -ex 'target remote :1234' \"$elf\"
 "
         FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 
-    if(NOT ARG_SCENARIO)
+    if(NOT ARG_MODULE_TEST)
         file(GENERATE
             OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${name}-run"
             CONTENT "#!/bin/sh
@@ -129,10 +134,10 @@ exec ${emulator_cmd} -kernel \"$<TARGET_FILE:${name}>\"
             FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     endif()
 
-    if(ARG_SCENARIO)
+    if(ARG_MODULE_TEST)
         add_test(NAME ${name} COMMAND ${EAC_TARGET_EMULATOR} -kernel "$<TARGET_FILE:${name}>")
         set_tests_properties(${name} PROPERTIES
             TIMEOUT ${ARG_TIMEOUT}
-            LABELS "scenario;${EAC_TARGET}")
+            LABELS "module-test;${EAC_TARGET}")
     endif()
 endfunction()

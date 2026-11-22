@@ -5,7 +5,7 @@ EasyXMen's PDU Router (`impl/BSWCode/PduR`, AUTOSAR 4.9) with the Upstream refer
 - Config Source built-ins: the `communication` Domain (no PduR-specific built-in). PduR routes the PDU of every Frame the Application's ECU sends (Com to CanIf) or receives (CanIf to Com).
 - `depends`: Common, Arti, Det, IStdLib, Os. `uses`: Com and CanIf, which it calls through its Config (`modules/modules.cmake`). The project provides `PduR_MemMap.h` and `SchM_PduR.h` (exclusive areas through the OS) through `eac::integration`, and `ComStack_Cfg.h` (`PduIdType`, `PduLengthType`: 16 bits).
 - `ecu_frames(objects)` in `generator/module.star` is the one place that decides which Frames the ECU sends and receives and their handle ids; the Com and CanIf Module Generators `load("@PduR", "ecu_frames")`.
-- No EcuM yet: the Application calls `PduR_Init(&PduR_PBConfigData)` (`PduR_PBcfg.h`) itself (see `testbed/apps/com-smoke`).
+- No EcuM yet: the Application calls `PduR_Init(&PduR_PBConfigData)` (`PduR_PBcfg.h`) itself (see `tests/routing`, or `testbed/apps/door`).
 
 ## AUTOSAR features (adr/0006)
 
@@ -51,3 +51,7 @@ Kept as they are (Upstream is never edited):
 ## Overrides
 
 None.
+
+## Module Tests
+
+`tests/routing/` (`pdur-routing`, adr/0010): PduR alone, the test standing in for Com above it and CanIf below it. Each sent PDU reaches `CanIf_Transmit` with CanIf's id and the same bytes, and CanIf's refusal comes back; one confirmation per accepted PDU reaches `Com_TxConfirmation` with Com's id; each received PDU reaches `Com_RxIndication` with Com's id; `PDUR_E_UNINIT` before `PduR_Init` and `PDUR_E_PDU_ID_INVALID` for an unknown id are reported to Det.

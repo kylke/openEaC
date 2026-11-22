@@ -4,7 +4,7 @@ EasyXMen's Default Error Tracer (`impl/BSWCode/Det`, AUTOSAR 4.9) with the Upstr
 
 - Config Source built-ins: the `development` Domain (`development`, `error_hook`).
 - Depends on Common and Arti (`Det_Arti.h` includes `Arti.h`). The project provides `Det_MemMap.h` and `SchM_Det.h` through `eac::integration`.
-- No EcuM yet: the Application calls `Det_Init(&Det_Config)` and `Det_Start()` itself (see `testbed/apps/det-smoke`).
+- No EcuM yet: the Application calls `Det_Init(&Det_Config)` and `Det_Start()` itself (see `tests/reports`).
 
 ## AUTOSAR features (adr/0006)
 
@@ -35,9 +35,13 @@ Learned from `Det.c`; Upstream ships no example Config. The Module Generator enc
 - `DET_SIZE_OF_NON_BSW_MODULE_CFG 0U` turns the reporter filter off, so `Det_ConfigType` is never read; `Det_Init` still needs a non-NULL pointer.
 - Hook names starting with `Det_` are refused: a hook named like Det's API would call Det from within Det.
 
+## Module Tests
+
+`tests/reports/` (`det-reports`, adr/0010): Det alone, without an OS. Reports before `Det_Init` and `Det_Start` are ignored; development errors reach both hooks in order, runtime errors and transient faults only the hook that takes them; `Det_GetVersionInfo`; the `halt` function ends the run.
+
 ## Deviations of Upstream from AUTOSAR
 
-Kept as they are (Upstream is never edited); Scenarios rely on them:
+Kept as they are (Upstream is never edited); the Module Tests rely on them:
 
 - A report before `Det_Start` returns without effect; AUTOSAR wants `Det_ReportError` before init to stop execution (SWS_Det_00208).
 - `Det_ReportError` stops execution only when every hook returns `E_OK`; a hook returning `E_NOT_OK` lets it return. AUTOSAR says it always stops (SWS_Det_00026) and that hooks always return `E_OK`.

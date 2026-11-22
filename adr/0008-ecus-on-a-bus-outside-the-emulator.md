@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009
+status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009; its Scenarios are replaced by Module Tests (ADR-0010)
 ---
 
 # ECUs talk to a bus outside the emulator, through Bus Channels

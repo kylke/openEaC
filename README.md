@@ -24,8 +24,8 @@ Generator. Expected end of output: `100% tests passed`.
 |------|------|
 | `generator/` | Config Generator (Rust): runs Domains and Module Generators, renders the Config |
 | `domains/` | Config Source built-ins and their rules: `target`, `os`, `development`, `communication` |
-| `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Common`, `Arti`, libraries): Upstream copies, docs, Module Generator, CMake |
-| `testbed/` | Test Bed: the CMake project, Applications (`apps/`: Scenarios and ECU Applications), networks (`networks/`: the OEM's Network Description (its Delivery) and the Contributors' Network Extensions), Targets (`targets/`), the Scenario Library, Black-box Tests (`blackbox/`) |
+| `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Common`, `Arti`, libraries): Upstream copies, docs, Module Generator, CMake, Module Tests (`tests/`) |
+| `testbed/` | Test Bed: the CMake project, ECU Applications (`apps/`), networks (`networks/`: the OEM's Network Description (its Delivery) and the Contributors' Network Extensions), Targets (`targets/`), the Module Test Library, Black-box Tests (`blackbox/`) |
 | `spec/` | Protocols with tools outside this repository: the Bus Channel (`bus-channel.md`) |
 | `tools/` | Dev container, `tools/dev`, `tools/gather-upstream`, `tools/check-deliveries` |
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |

@@ -1,11 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 """The Door ECU (testbed/apps/door) seen from its bus and console only."""
+import re
 import time
+
+import pytest
 
 from harness import decode
 
 PERIOD_US = 100_000
 TOLERANCE_US = 1_000  # task scheduling in the ECU, not host jitter: times are ECU times
+
+
+# What the Door writes on its console when the stack reports a problem (Door.c).
+TROUBLE = re.compile(r"^(Det error|OS error|OS shutdown)")
+
+
+@pytest.fixture(autouse=True)
+def no_reported_errors(door):
+    """No test may make the Door's stack report an error to Det or the OS."""
+    yield
+    assert not [line for line in door.console if TROUBLE.match(line)], door.console
 
 
 def frames(ecu, name, network, count=None, seconds=None):
@@ -32,6 +46,22 @@ def test_door_status_initial_values(door, door_network):
     assert decode(door_network.frames["DoorStatus"], first.data) == {
         "DoorOpen": 0, "DoorLocked": 1, "DoorAngle": 0x123, "DoorTemp": 21,
     }
+
+
+def test_door_sends_only_its_frames_with_their_lengths(door, door_network):
+    """Everything on the bus is a Frame the Door sends, with the Frame's length."""
+    channel = door.channels["Body"]
+    own = {f["id"]: f for f in door_network.sent_by("Door")}
+    seen = set()
+    deadline = time.monotonic() + 1.5  # DoorWindow goes out at 1 s
+    while time.monotonic() < deadline:
+        f = channel.receive(timeout=max(0.0, deadline - time.monotonic()))
+        if f is None:
+            continue
+        assert f.can_id in own, f"unexpected frame id {f.can_id:#x}"
+        assert len(f.data) == own[f.can_id]["length"], (own[f.can_id]["name"], f.data)
+        seen.add(own[f.can_id]["name"])
+    assert seen == {"DoorStatus", "DoorWindow"}
 
 
 def test_door_window_is_sent_once_when_it_changes(door, door_network):
@@ -68,4 +98,12 @@ def test_lock_request_times_out_when_the_bcm_goes_silent(door, bcm):
     assert "LockRequest lost" not in door.console[seen:]
     bcm.silence("Bcm")
     door.drain_console()
+    door.wait_console(r"^LockRequest lost$", timeout=1.0)
+
+
+def test_lock_request_timeout_repeats_while_nothing_comes(door):
+    """Without the Bcm, the timeout runs again and again (every 200 ms of ECU time:
+    the exact timing is checked by the com-signals Module Test)."""
+    door.wait_console(r"^LockRequest lost$", timeout=1.0)
+    door.wait_console(r"^LockRequest lost$", timeout=1.0)
     door.wait_console(r"^LockRequest lost$", timeout=1.0)

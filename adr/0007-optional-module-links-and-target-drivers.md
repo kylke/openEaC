@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR-0010 (a driver has one bus side: the Bus Channel)
 ---
 
 # Optional Module links, and drivers from the Target

@@ -5,8 +5,9 @@
 # A Target provides:
 #   eac::target_os       OS adaptation for the Os Module: which Upstream Port, and the MCU Layer
 #   eac::target_runtime  startup, linker script, console and exit (Target.h)
-#   eac::target_can      CAN driver for the CanIf Module: the simulated bus (Can.h, CanSim.h)
-#   EAC_TARGET_EMULATOR  command line that runs a Scenario's ELF when followed by -kernel <elf>
+#   eac::target_can      CAN driver for the CanIf Module of an ECU Application: a simulated
+#                        controller on a Bus Channel (Can.h)
+#   EAC_TARGET_EMULATOR  command line that runs a Module Test's ELF when followed by -kernel <elf>
 #   eac_target_ecu_emulator()  command line that runs an ECU Application (Bus Channels)
 
 set(EAC_TARGET_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -44,17 +45,15 @@ set_target_properties(eac_target_os PROPERTIES
     EAC_OS_OWN_SOURCES "${mcu_sources}"
 )
 
-# ---- CAN driver: a simulated controller and the far end of its bus -----------
-# Compiled with CanIf, per Application (see modules/CanIf/CanIf.cmake), with the
-# far end of the Application's kind (adr/0008): the Scenario inside the ELF, or a
-# Bus Channel on UART1 for an ECU Application (spec/bus-channel.md, mcal/README.md).
+# ---- CAN driver: a simulated controller on a Bus Channel ----------------------
+# Compiled with CanIf, per ECU Application (see modules/CanIf/CanIf.cmake): its bus
+# is a Bus Channel on UART1 (spec/bus-channel.md, mcal/README.md).
 add_library(eac_target_can INTERFACE)
 add_library(eac::target_can ALIAS eac_target_can)
 target_include_directories(eac_target_can INTERFACE "${EAC_TARGET_DIR}/mcal/CanSim/include")
-target_link_libraries(eac_target_can INTERFACE eac_module_Common)
+target_link_libraries(eac_target_can INTERFACE eac_module_Common eac::integration)
 set_target_properties(eac_target_can PROPERTIES
-    EAC_CAN_SOURCES_SCENARIO "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Scenario.c"
-    EAC_CAN_SOURCES_ECU "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Channel.c"
+    EAC_CAN_SOURCES "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c"
 )
 
 # ---- runtime: startup, console, exit -----------------------------------------
@@ -80,7 +79,7 @@ set(EAC_TARGET_MACHINE
     -display none -monitor none -serial stdio
     -semihosting-config enable=on,target=native
 )
-# Scenarios: -icount, emulated time follows the instructions executed (16 ns
+# Module Tests: -icount, emulated time follows the instructions executed (16 ns
 # each), not the host clock, so a busy host cannot make timer ticks pile up: runs
 # are deterministic. sleep=off skips idle time instead of waiting for it.
 set(EAC_TARGET_EMULATOR ${EAC_TARGET_MACHINE} -icount shift=4,sleep=off)
@@ -90,7 +89,7 @@ set(EAC_TARGET_EMULATOR ${EAC_TARGET_MACHINE} -icount shift=4,sleep=off)
 # Channel: UART N+1, served on socket <socket-prefix>.canN.sock; the emulator
 # waits for a client on every channel before it starts the CPU. Emulated time
 # still follows the instructions executed, but keeps up with the host clock
-# while idle (sleep=on), since the far ends live on the host.
+# while idle (sleep=on), since the Bus Sides live on the host.
 function(eac_target_ecu_emulator out prefix)
     set(${out} ${EAC_TARGET_MACHINE}
         -serial chardev:can0

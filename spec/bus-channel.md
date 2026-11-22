@@ -2,7 +2,7 @@
 
 A **Bus Channel** carries the CAN frames of one CAN controller of an emulated ECU to a program outside the emulator, and back (adr/0008). This document is the contract between the two ends, so that a bus-side tool can be written in any language:
 
-- the **ECU side**: the CAN driver of the ECU, running in the emulator (here `testbed/targets/mps2-an386/mcal/CanSim/src/CanSim_Channel.c`);
+- the **ECU side**: the CAN driver of the ECU, running in the emulator (here `testbed/targets/mps2-an386/mcal/CanSim/src/CanSim.c`);
 - the **bus side**: the program that plays the bus and the rest of the network (here the Black-box Test harness, `testbed/blackbox/harness/channel.py`; later the Network Simulator).
 
 "Must", "must not" and "may" are requirements; everything else is explanation. What a given Target adds (which UART, which timer) is in its `mcal/README.md`. The test vectors at the end are checked against the harness by `testbed/blackbox/tests/test_bus_channel.py`.

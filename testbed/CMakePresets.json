@@ -33,38 +33,11 @@
       }
     },
     {
-      "name": "os-smoke",
+      "name": "module-tests",
       "inherits": "mps2-an386",
       "filter": {
         "include": {
-          "name": "^os-smoke$"
-        }
-      }
-    },
-    {
-      "name": "det-smoke",
-      "inherits": "mps2-an386",
-      "filter": {
-        "include": {
-          "name": "^det-smoke$"
-        }
-      }
-    },
-    {
-      "name": "com-smoke",
-      "inherits": "mps2-an386",
-      "filter": {
-        "include": {
-          "name": "^com-smoke$"
-        }
-      }
-    },
-    {
-      "name": "os-minimal",
-      "inherits": "mps2-an386",
-      "filter": {
-        "include": {
-          "name": "^os-minimal$"
+          "label": "module-test"
         }
       }
     },
@@ -97,7 +70,7 @@
       ]
     },
     {
-      "name": "os-smoke",
+      "name": "module-tests",
       "steps": [
         {
           "type": "configure",
@@ -109,58 +82,7 @@
         },
         {
           "type": "test",
-          "name": "os-smoke"
-        }
-      ]
-    },
-    {
-      "name": "det-smoke",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "mps2-an386"
-        },
-        {
-          "type": "build",
-          "name": "mps2-an386"
-        },
-        {
-          "type": "test",
-          "name": "det-smoke"
-        }
-      ]
-    },
-    {
-      "name": "com-smoke",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "mps2-an386"
-        },
-        {
-          "type": "build",
-          "name": "mps2-an386"
-        },
-        {
-          "type": "test",
-          "name": "com-smoke"
-        }
-      ]
-    },
-    {
-      "name": "os-minimal",
-      "steps": [
-        {
-          "type": "configure",
-          "name": "mps2-an386"
-        },
-        {
-          "type": "build",
-          "name": "mps2-an386"
-        },
-        {
-          "type": "test",
-          "name": "os-minimal"
+          "name": "module-tests"
         }
       ]
     },

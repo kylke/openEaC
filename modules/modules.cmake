@@ -12,6 +12,8 @@
 #   eac::integration      Integration Glue headers (memory mapping, SchM, tracing hooks)
 #   eac::target_os        the Target's OS adaptation (see modules/Os/Os.cmake)
 #   eac::target_can       the Target's CAN driver, for an Application with CanIf (see modules/CanIf/CanIf.cmake)
+#   eac_add_application() with MODULE_TEST, STANDS_IN_FOR and CAN_DRIVER, for the
+#                         Module Tests (eac_add_module_tests() below)
 
 set(EAC_MODULES_DIR "${CMAKE_CURRENT_LIST_DIR}")
 set(EAC_DOMAINS_DIR "${CMAKE_CURRENT_LIST_DIR}/../domains")
@@ -87,10 +89,23 @@ function(eac_module_closure out)
     set(${out} ${done} PARENT_SCOPE)
 endfunction()
 
-# Library of Module <name> for <app>: its own for a configured Module, else the shared one.
+# eac_module_stands_in(<out-var> <app> <name>): TRUE when the Application's own code
+# stands in for <name> (a Module, or Can for the CAN driver): eac_add_application(STANDS_IN_FOR).
+function(eac_module_stands_in out app name)
+    get_property(stand_ins GLOBAL PROPERTY EAC_APPLICATION_${app}_STANDS_IN_FOR)
+    if(name IN_LIST stand_ins)
+        set(${out} TRUE PARENT_SCOPE)
+    else()
+        set(${out} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Library of Module <name> for <app>: its own for a configured Module, else the shared
+# one. A Module the Application stands in for is its headers and Config headers only.
 function(_eac_module_library out app name config_dir)
     get_property(configured GLOBAL PROPERTY EAC_MODULE_${name}_CONFIGURED)
-    if(NOT configured)
+    eac_module_stands_in(stood_in ${app} ${name})
+    if(NOT configured AND NOT stood_in)
         set(${out} eac_module_${name} PARENT_SCOPE)
         return()
     endif()
@@ -109,7 +124,16 @@ function(_eac_module_build lib name app config_dir)
     get_property(includes GLOBAL PROPERTY EAC_MODULE_${name}_INCLUDES)
     get_property(link GLOBAL PROPERTY EAC_MODULE_${name}_LINK)
     get_property(depends GLOBAL PROPERTY EAC_MODULE_${name}_DEPENDS)
-    if(configured)
+    set(stood_in FALSE)
+    if(app)
+        eac_module_stands_in(stood_in ${app} ${name})
+    endif()
+    if(stood_in)
+        # The Application defines the functions: no Module or Config sources.
+        set(configured TRUE)
+        set(sources "")
+        list(APPEND includes "${config_dir}/${name}")
+    elseif(configured)
         # Modules this one uses, among those the Application has.
         get_property(uses GLOBAL PROPERTY EAC_MODULE_${name}_USES)
         get_property(app_modules GLOBAL PROPERTY EAC_APPLICATION_${app}_MODULES)
@@ -210,6 +234,19 @@ function(_eac_add_generator_test test dir)
         add_test(NAME ${test} COMMAND ${EAC_CONFIG_GENERATOR} test --domains "${EAC_DOMAINS_DIR}" ${ARGN} ${tests})
         set_tests_properties(${test} PROPERTIES TIMEOUT 900 LABELS "generator")
     endif()
+endfunction()
+
+# eac_add_module_tests(): every Module Test, modules/<Name>/tests/<test>/CMakeLists.txt,
+# which calls eac_add_application(<module>-<test> ... MODULE_TEST); built under
+# <build>/modules/<Name>/<test>/.
+function(eac_add_module_tests)
+    file(GLOB lists CONFIGURE_DEPENDS "${EAC_MODULES_DIR}/*/tests/*/CMakeLists.txt")
+    foreach(list IN LISTS lists)
+        cmake_path(GET list PARENT_PATH dir)
+        cmake_path(RELATIVE_PATH dir BASE_DIRECTORY "${EAC_MODULES_DIR}" OUTPUT_VARIABLE relative)
+        string(REPLACE "/tests/" "/" relative "${relative}")
+        add_subdirectory("${dir}" "${CMAKE_BINARY_DIR}/modules/${relative}")
+    endforeach()
 endfunction()
 
 # Declare every Module.

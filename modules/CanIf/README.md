@@ -4,8 +4,8 @@ EasyXMen's CAN Interface (`impl/BSWCode/CanIf`, AUTOSAR 4.9) with the Upstream r
 
 - Config Source built-ins: the `communication` Domain (no CanIf-specific built-in), and the Target Description's `can_controller` (Target Domain).
 - `depends`: Common, Arti, Det, IStdLib, Os (`CanIf_Types.h` includes `Os.h`), PduR (its upper layer, and `ecu_frames`). The project provides `CanIf_MemMap.h` and `SchM_CanIf.h` (exclusive area through the OS) through `eac::integration`.
-- The CAN driver comes from the Target: `eac::target_can` provides `Can.h` and `Can_GeneralTypes.h` (Upstream has no CAN driver), and its sources are compiled into the CanIf library of each Application, since they include CanIf's callback headers (`CanIf.cmake`). On `mps2-an386` it is the simulated controller `mcal/CanSim`, with the far end of the Application's kind (adr/0008): a Scenario reads what the ECU sent and sends it frames (`CanSim.h`); an ECU Application's frames leave the emulator through a Bus Channel (`spec/bus-channel.md`). The build passes the Application to `eac_module_CanIf_setup(lib app)`, which picks `EAC_CAN_SOURCES_<KIND>`.
-- No EcuM or CanSM yet: the Application calls `Can_Init(&Can_Config)`, `CanIf_Init(&CanIf_InitCfgSet)`, then `CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_<controller>, CAN_CS_STARTED)` and `CanIf_SetPduMode(..., CANIF_ONLINE)` itself (see `testbed/apps/com-smoke`).
+- The CAN driver comes from the Target: `eac::target_can` provides `Can.h` (Upstream has no CAN driver; `Can_GeneralTypes.h` is Integration Glue, shared by every driver), and its sources (`EAC_CAN_SOURCES`) are compiled into the CanIf library of each ECU Application, since they include CanIf's callback headers (`CanIf.cmake`). On `mps2-an386` it is the simulated controller `mcal/CanSim`, whose frames leave the emulator through a Bus Channel (adr/0008, `spec/bus-channel.md`). A Module Test has no bus (adr/0010): `eac_module_CanIf_setup(lib app)` refuses the Target's driver for it; it stands in for CanIf, or brings its own driver (`eac_add_application(CAN_DRIVER)`).
+- No EcuM or CanSM yet: the Application calls `Can_Init(&Can_Config)`, `CanIf_Init(&CanIf_InitCfgSet)`, then `CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_<controller>, CAN_CS_STARTED)` and `CanIf_SetPduMode(..., CANIF_ONLINE)` itself (see `tests/frames`, or `testbed/apps/door`).
 
 ## AUTOSAR features (adr/0006)
 
@@ -72,3 +72,7 @@ None found so far.
 ## Overrides
 
 None.
+
+## Module Tests
+
+`tests/frames/` (`canif-frames`, adr/0010): CanIf alone, the test standing in for PduR above it and playing the CAN driver below it (`tests/frames/driver/Can.h`; `Can_Write` records each frame, the test calls `CanIf_TxConfirmation` and `CanIf_RxIndication`). Starting the controller and going online; each sent PDU written on the transmit object with its Frame's CAN id and length; confirmations and receptions reaching PduR with PduR's ids; a frame with an unknown id dropped, one shorter than its Frame dropped and reported (`CANIF_E_INVALID_DATA_LENGTH`); offline, `CanIf_Transmit` refused (`CANIF_E_STOPPED`).
