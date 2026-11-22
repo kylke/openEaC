@@ -79,11 +79,11 @@ A host-side test that runs an ECU Application in the emulator and checks only wh
 _Avoid_: system test, HIL test
 
 **Harness**:
-The host-side code of the Black-box Tests that starts an ECU Application, plays the Rest of Bus on its Bus Channels, and reads its console; it knows nothing of this repository and becomes part of the Network Simulator.
+The host-side code of the Black-box Tests that starts an ECU Application, plays the Rest of Bus on its Bus Channels, and reads its console; it knows nothing of this repository, and the Network Simulator started from it.
 _Avoid_: test framework, fixture
 
 **Network Simulator**:
-The planned bus-side tool, outside this repository, that runs a network of ECU Applications and simulated ECUs from the network model.
+The Bus Side tool in its own repository that plays the Rest of Bus around an ECU Application from the network model and shows the Frames on the bus; later it runs a network of several ECU Applications.
 _Avoid_: network simulation tool, rest-bus tool, CANoe
 
 **Dev Container**:
@@ -191,7 +191,7 @@ The byte stream through which an emulated CAN controller's Frames leave the emul
 _Avoid_: virtual bus, tunnel, CAN socket
 
 **Bus Side**:
-The program at the other end of a Bus Channel (a Black-box Test's Harness, later the Network Simulator).
+The program at the other end of a Bus Channel (a Black-box Test's Harness, or the Network Simulator).
 _Avoid_: far end, peer
 
 **Rest of Bus**:

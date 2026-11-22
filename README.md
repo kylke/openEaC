@@ -31,6 +31,17 @@ Generator. Expected end of output: `100% tests passed`.
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |
 | `GLOSSARY.md`, `adr/` | Vocabulary and decisions |
 
+## Network Simulator
+
+The Network Simulator (`netsim`) is in its own repository, next to this one. It is the Bus Side of the Bus Channels: it plays the Rest of Bus around an ECU Application running here and prints the Trace. For example, around the Door, once the Test Bed is built:
+
+```
+netsim rest-of-bus --network testbed/networks/door-supplier/door.star --ecu Door \
+    --channel Body=testbed/build/mps2-an386/apps/door/door.can0.sock
+```
+
+then, from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run`. The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container.
+
 ## License
 
 Project code: Apache-2.0 (`LICENSE`). Upstream code and docs, including their copies in

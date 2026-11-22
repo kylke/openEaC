@@ -3,8 +3,8 @@
 to their Bus Channels and console, and plays the Rest of Bus from a network (a
 Network Description, or a Network Extension of it).
 
-Kept free of anything specific to this repository: it is the seed of the network
-simulation tool and will move to its own repository.
+Kept free of anything specific to this repository: the Network Simulator (its own
+repository) started from it.
 """
 from .channel import BusChannel, Frame, PROTOCOL_VERSION
 from .codec import decode, encode, physical, raw
