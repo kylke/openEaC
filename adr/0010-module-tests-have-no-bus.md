@@ -8,7 +8,7 @@ ADR-0008 kept two kinds of Application with CAN: Scenarios, whose bus stayed ins
 
 ## Decisions
 
-- **Module Tests (white box).** Each Module carries its own proof: on-target Applications in `modules/<Name>/tests/<test>/`, whose checks run inside the ELF (Module Test Library) and which pass when the run exits 0. A Module Test uses only the Module it tests, plus Os, Det and the Integration Glue; the test code **stands in for the Modules around it** (`eac_add_application(STANDS_IN_FOR ...)`: still configured, so their Config headers exist, but their sources are not built and the test defines their functions), and CanIf's test plays the CAN driver (`CAN_DRIVER`). It has no bus. Module Tests that depend on the Target (Os: Port and MCU Layer) run on each Target.
+- **Module Tests (white box).** Each Module carries its own proof: on-target Applications in `modules/<Name>/tests/<test>/`, whose checks run inside the ELF (Module Test Library) and which pass when the run exits 0. A Module Test builds only the Module it tests, plus Os, Det and the Integration Glue; the test code **stands in for the Modules around it** (`eac_add_application(STANDS_IN_FOR ...)`: still configured, so their Config headers exist, but their sources are not built and the test defines their functions), and CanIf's test plays the CAN driver (`CAN_DRIVER`). It has no bus. Module Tests that depend on the Target (Os: Port and MCU Layer) run on each Target.
 - **Integration is black box.** Everything that needs the whole stack on a bus is a Black-box Test of an ECU Application (ADR-0008): frames on its Bus Channels, timed in ECU time, and its console. What only the ECU knows, it prints.
 - **One bus side.** The Target's CAN driver always talks to a Bus Channel and is linked only into ECU Applications (`EAC_CAN_SOURCES` of `eac::target_can`); the in-ELF bus side and its API (`CanSim.h`) are gone. The program at the other end of a Bus Channel is its **Bus Side**.
 - **Exact timing stays white box.** A Black-box Test checks that a Receiver timeout happens and repeats; the cycle it happens in is checked by the Com Module Test, whose time is main-function cycles.
@@ -17,7 +17,7 @@ ADR-0008 kept two kinds of Application with CAN: Scenarios, whose bus stayed ins
 
 - The CAN path that Black-box Tests exercise is the one the Network Simulator will use: nothing tested only through a path no one else takes.
 - No check is made twice: a Module Test checks its Module's behaviour (packing, periods, timeouts, routing, ids and lengths, Det reports), a Black-box Test checks the ECU on its bus.
-- Module Generators require their neighbours (Com needs PduR, PduR needs Com and CanIf), so a Module Test of one of them configures all three and stands in for the others.
+- Module Generators require their neighbours (Com needs PduR, PduR needs Com and CanIf, CanIf needs PduR), so a Module Test of one of them configures all three and stands in for the other two, even one nothing calls (CanIf in Com's test).
 
 ## Considered Options
 

@@ -3,7 +3,8 @@
  * com-signals Module Test: Com on its own (network.star). The test stands in for
  * PduR: PduR_Transmit records what Com sends and the test confirms it
  * (Com_TxConfirmation), and the test gives Com the Command PDU itself
- * (Com_RxIndication), as PduR would.
+ * (Com_RxIndication), as PduR would. It also stands in for CanIf, which nothing
+ * calls once PduR is stood in for.
  *
  * TaskInit starts Det and Com; then TaskCom runs every 10 ms: Com_MainFunctionRx,
  * Com_MainFunctionTx, then one step of the test, which counts these cycles.

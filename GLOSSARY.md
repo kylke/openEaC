@@ -63,7 +63,7 @@ A white-box test of one Module: an Application whose checks run inside the ELF, 
 _Avoid_: Scenario, unit test
 
 **Stand-in**:
-Test code that defines the functions of a Module next to the one a Module Test checks, so that Module is configured but not built.
+Test code that takes the place of a Module next to the one a Module Test checks, defining the functions the checked Module calls; that Module is configured but not built.
 _Avoid_: mock, stub, fake
 
 **Module Test Library**:

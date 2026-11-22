@@ -32,7 +32,7 @@ cd testbed
 ../tools/dev python3 ../tools/gather-upstream <Module>                    # refresh a Module's Upstream copies
 ```
 
-Tests (`ctest --preset mps2-an386`): Module Tests (label `module-test`) pass when QEMU exits 0 (semihosting exit from `ModuleTest_Finish()`), hangs time out after 10 s; `config-<app>-up-to-date` fails when a committed Config no longer matches its Config Source; `domain-*-tests` and `module-*-tests` run the Starlark `tests/*.star`; `upstream-copies-up-to-date` fails when a Module's copy of Upstream was edited; `network-deliveries-up-to-date` when an OEM Delivery was edited; `blackbox` runs pytest on `testbed/blackbox/tests`: ECU Applications started through their `<app>-run` script, seen only through their Bus Channels and console, with timing checked in ECU time (`time_us` of each frame).
+Tests (`ctest --preset mps2-an386`): Module Tests (label `module-test`) pass when QEMU exits 0 (semihosting exit from `ModuleTest_Finish()`), hangs time out after 10 s; `config-<app>-up-to-date` fails when a committed Config no longer matches its Config Source; `domain-*-tests` and `generator-<Module>-tests` run the Starlark `tests/*.star` of the Domains and Module Generators; `upstream-copies-up-to-date` fails when a Module's copy of Upstream was edited; `network-deliveries-up-to-date` when an OEM Delivery was edited; `blackbox` runs pytest on `testbed/blackbox/tests`: ECU Applications started through their `<app>-run` script, seen only through their Bus Channels and console, with timing checked in ECU time (`time_us` of each frame).
 
 ## Architecture
 

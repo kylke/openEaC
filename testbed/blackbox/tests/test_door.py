@@ -11,7 +11,8 @@ PERIOD_US = 100_000
 TOLERANCE_US = 1_000  # task scheduling in the ECU, not host jitter: times are ECU times
 
 
-# What the Door writes on its console when the stack reports a problem (Door.c).
+# What the Door writes on its console when the stack reports a problem (Door.c,
+# Door_DetError, ErrorHook, ShutdownHook).
 TROUBLE = re.compile(r"^(Det error|OS error|OS shutdown)")
 
 

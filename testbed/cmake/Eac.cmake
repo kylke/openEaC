@@ -23,11 +23,11 @@ target_include_directories(eac_integration INTERFACE "${PROJECT_SOURCE_DIR}/inte
 #     [MODULE_TEST]           a Module Test (adr/0010): its checks run inside the ELF, it has
 #                             no bus, and it is registered as a ctest test that passes
 #                             when the run exits 0
-#     [STANDS_IN_FOR <Name...>]  Modules (or Can, the CAN driver) whose functions the
-#                             Application's code defines: still configured, their headers
-#                             and Config headers used, their sources not built
-#     [CAN_DRIVER <target>]   the CAN driver CanIf uses instead of the Target's (Can.h),
-#                             for a Module Test that plays it
+#     [STANDS_IN_FOR <Name...>]  (Module Test) Modules among MODULES whose place the test
+#                             code takes: still configured, their headers and Config
+#                             headers used, their sources not built
+#     [CAN_DRIVER <target>]   (Module Test) the CAN driver CanIf uses instead of the
+#                             Target's (Can.h), when the test plays it
 #     [TIMEOUT <seconds>]     Module Test timeout (default 10)
 # )
 # Without MODULE_TEST, an ECU Application (adr/0008): no test code, each CAN
@@ -43,6 +43,14 @@ function(eac_add_application name)
     if(NOT ARG_MODULES)
         message(FATAL_ERROR "eac_add_application(${name}): MODULES is required")
     endif()
+    if(NOT ARG_MODULE_TEST AND (ARG_STANDS_IN_FOR OR ARG_CAN_DRIVER))
+        message(FATAL_ERROR "eac_add_application(${name}): STANDS_IN_FOR and CAN_DRIVER are for Module Tests; an ECU Application has no test code (adr/0008)")
+    endif()
+    foreach(stand_in IN LISTS ARG_STANDS_IN_FOR)
+        if(NOT stand_in IN_LIST ARG_MODULES)
+            message(FATAL_ERROR "eac_add_application(${name}): STANDS_IN_FOR ${stand_in}, which is not among its MODULES")
+        endif()
+    endforeach()
     if(NOT ARG_TIMEOUT)
         set(ARG_TIMEOUT 10)
     endif()

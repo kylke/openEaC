@@ -105,6 +105,12 @@ void Can_CAN0_TxInterrupt(void)
 {
 }
 
+void ErrorHook(StatusType Error)
+{
+    ModuleTest_LogValue("pdur-routing: ErrorHook, status ", (uint32)Error);
+    ModuleTest_Fail("OS reported an error");
+}
+
 /* ---- Det ---------------------------------------------------------------------- */
 
 Std_ReturnType PdurRouting_DetError(uint16 moduleId, uint8 instanceId, uint8 apiId, uint8 errorId)

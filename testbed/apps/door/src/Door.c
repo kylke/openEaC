@@ -77,6 +77,8 @@ void Door_LockRequestLost(void)
     Target_ConsoleWrite("LockRequest lost\n");
 }
 
+/* The Black-box Tests fail on any console line starting "Det error", "OS error"
+ * or "OS shutdown" (test_door.py, no_reported_errors): keep these prefixes. */
 Std_ReturnType Door_DetError(uint16 moduleId, uint8 instanceId, uint8 apiId, uint8 errorId)
 {
     Door_Write("Det error: module ", moduleId);

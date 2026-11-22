@@ -90,7 +90,7 @@ function(eac_module_closure out)
 endfunction()
 
 # eac_module_stands_in(<out-var> <app> <name>): TRUE when the Application's own code
-# stands in for <name> (a Module, or Can for the CAN driver): eac_add_application(STANDS_IN_FOR).
+# stands in for Module <name>: eac_add_application(STANDS_IN_FOR).
 function(eac_module_stands_in out app name)
     get_property(stand_ins GLOBAL PROPERTY EAC_APPLICATION_${app}_STANDS_IN_FOR)
     if(name IN_LIST stand_ins)
@@ -222,7 +222,7 @@ function(eac_add_generator_tests)
         # The test sees the Modules it uses, as in an Application that has them.
         get_property(uses GLOBAL PROPERTY EAC_MODULE_${name}_USES)
         eac_module_generator_args(module_args ${name} ${uses})
-        _eac_add_generator_test(module-${name}-tests "${dir}/generator/tests" ${module_args})
+        _eac_add_generator_test(generator-${name}-tests "${dir}/generator/tests" ${module_args})
     endforeach()
 endfunction()
 

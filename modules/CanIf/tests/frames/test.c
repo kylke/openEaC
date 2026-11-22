@@ -130,6 +130,12 @@ void Can_CAN0_TxInterrupt(void)
 {
 }
 
+void ErrorHook(StatusType Error)
+{
+    ModuleTest_LogValue("canif-frames: ErrorHook, status ", (uint32)Error);
+    ModuleTest_Fail("OS reported an error");
+}
+
 /* ---- standing in for PduR ----------------------------------------------------- */
 
 void PduR_IfRxIndication(PduIdType RxPduId, const PduInfoType* PduInfoPtr)

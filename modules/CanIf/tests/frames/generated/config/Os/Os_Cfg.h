@@ -73,7 +73,7 @@ typedef uint16 SpinlockIdType;
 /* ---- hooks ---------------------------------------------------------------- */
 #define CFG_STARTUPHOOK        FALSE
 #define CFG_SHUTDOWNHOOK       FALSE
-#define CFG_ERRORHOOK          FALSE
+#define CFG_ERRORHOOK          TRUE
 #define CFG_PRETASKHOOK        FALSE
 #define CFG_POSTTASKHOOK       FALSE
 #define CFG_PROTECTIONHOOK     FALSE
