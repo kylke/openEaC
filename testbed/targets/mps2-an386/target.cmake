@@ -90,6 +90,14 @@ if(NOT _clock_ticks EQUAL _ticks)
     message(FATAL_ERROR "${_cansim_c}: CANSIM_TIMER_TICKS_P_US is ${_ticks}, but target.star says system_timer_clock_hz = ${_clock}")
 endif()
 
+_eac_target_fact(_isr_max "${_star}" "isr_priority_max = ([0-9]+),")
+_eac_target_fact(_prio_bits "${EAC_TARGET_DIR}/mcu/include/Os_Mcu_Config.h" "#define OS_MCU_NVIC_PRIO_BITS +\\(([0-9]+)U\\)")
+math(EXPR _levels "(1 << ${_prio_bits}) - 1")
+if(NOT _isr_max EQUAL _levels)
+    message(FATAL_ERROR "mcu/include/Os_Mcu_Config.h: OS_MCU_NVIC_PRIO_BITS is ${_prio_bits} (top category-2 ISR priority ${_levels}), but target.star says isr_priority_max = ${_isr_max}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${EAC_TARGET_DIR}/mcu/include/Os_Mcu_Config.h")
+
 # ---- runtime: startup, console, exit -----------------------------------------
 add_library(eac_target_runtime OBJECT
     "${EAC_TARGET_DIR}/runtime/src/Target_Startup.c"

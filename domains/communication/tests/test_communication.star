@@ -300,5 +300,5 @@ def test_notify_is_a_c_function():
 
 def test_controllers_belong_to_the_target_description():
     can_controller(name = "CAN0", id = 0, transmit_object = 1, receive_object = 1)
-    assert_fails(check, "can_controller `CAN0`: transmit_object and receive_object must be different, non-negative handles")
+    assert_fails(check, "can_controller `CAN0`: transmit_object and receive_object must be different handles")
 

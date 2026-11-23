@@ -17,6 +17,10 @@ GENERATED_NAMES = [IDLE_TASK, SYSTEM_COUNTER, TIMER_ISR]
 OS_STACK_SIZE = 1024
 MAX_EVENTS = 32
 
+# Highest task priority: the ready queue's PriorityMax (one more than the highest
+# priority) is a uint8 in Os_ReadyQueueManageType.
+MAX_TASK_PRIORITY = 254
+
 # Config files with content: one template each, named <file>.j2.
 FILES = [
     "Os_Cfg.h",
@@ -75,6 +79,8 @@ def _tasks(declared):
     for t in declared:
         if t.priority == 0:
             error(t, "task `%s`: priority 0 is reserved for the idle task" % t.name)
+        if t.priority > MAX_TASK_PRIORITY:
+            error(t, "task `%s`: priority %d is above %d, the highest this OS supports" % (t.name, t.priority, MAX_TASK_PRIORITY))
 
     # Extended tasks, then basic tasks, then idle; by name within each group.
     ordered = sorted(declared, key = lambda t: (0 if t.events else 1, t.name))
@@ -170,6 +176,9 @@ def generate(objects):
     clock_hz = target.system_timer_clock_hz
     if (clock_hz * tick_us) % 1000000 != 0:
         error(declared[0] if declared else target, "a tick of %d us is not a whole number of system timer cycles at %d Hz" % (tick_us, clock_hz))
+    cycles = clock_hz * tick_us // 1000000
+    if cycles > target.system_timer_cycles_max:
+        error(declared[0] if declared else target, "a tick of %d us is %d system timer cycles at %d Hz; the timer counts at most %d (system_timer_cycles_max)" % (tick_us, cycles, clock_hz, target.system_timer_cycles_max))
 
     tasks = _tasks(declared_tasks)
     priority_max, ready_queue = _ready_queue(tasks)
@@ -212,7 +221,7 @@ def generate(objects):
         ),
         system_timer_clock_hz = clock_hz,
         tick_us = tick_us,
-        system_timer_reload = clock_hz * tick_us // 1000000,
+        system_timer_reload = cycles,
         system_stack_words = OS_STACK_SIZE // 4,
         fpu = target.fpu,
     )
