@@ -85,12 +85,18 @@ set(EAC_TARGET_MACHINE
 set(EAC_TARGET_EMULATOR ${EAC_TARGET_MACHINE} -icount shift=4,sleep=off)
 
 # eac_target_ecu_emulator(<out-var> <socket-prefix>): the command line (before
-# -kernel <elf>) that runs an ECU Application. Each CAN controller N is a Bus
-# Channel: UART N+1, served on socket <socket-prefix>.canN.sock; the emulator
-# waits for a client on every channel before it starts the CPU. Emulated time
+# -kernel <elf>) that runs an ECU Application. CAN controller 0, the only one the
+# Target has, is a Bus Channel: UART1, served on socket <socket-prefix>.can0.sock;
+# the emulator waits for its client before it starts the CPU. Emulated time
 # still follows the instructions executed, but keeps up with the host clock
 # while idle (sleep=on), since the Bus Sides live on the host.
 function(eac_target_ecu_emulator out prefix)
+    # A second controller would be a bus nobody serves: refuse it until it is wired.
+    file(STRINGS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/target.star" controllers REGEX "^[ \t]*can_controller\\(")
+    list(LENGTH controllers count)
+    if(count GREATER 1)
+        message(FATAL_ERROR "target.star declares ${count} CAN controllers; eac_target_ecu_emulator() wires only can0")
+    endif()
     set(${out} ${EAC_TARGET_MACHINE}
         -serial chardev:can0
         -chardev socket,id=can0,path=${prefix}.can0.sock,server=on,wait=on
