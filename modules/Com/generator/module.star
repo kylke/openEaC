@@ -12,6 +12,7 @@
 # function, one Rx and one Tx I-PDU group, one partition.
 
 load("@PduR", "ecu_frames")
+load("//domains/communication/network.star", "signal_bits")
 
 FILES = ["Com_Cfg.h", "Com_Cfg.c", "Com_PBcfg.h", "Com_PBcfg.c"]
 
@@ -56,15 +57,9 @@ def _mask(bits):
     return value - 1
 
 def _bits(s):
-    """Frame bit numbers of s, least significant first (as the Communication Domain)."""
-    if s.byte_order == "little":
-        return list(range(s.start_bit, s.start_bit + s.bits))
-    out = []
-    p = s.start_bit
-    for _ in range(s.bits):
-        out.append(p)
-        p = p + 1 if p % 8 != 7 else (p // 8 - 1) * 8
-    return out
+    """Frame bit numbers of the Signal object s, least significant first: the
+    network model's own signal_bits(), the one its overlap checks use."""
+    return signal_bits({"start_bit": s.start_bit, "bits": s.bits, "byte_order": s.byte_order})
 
 def _pack(f, values):
     """The bytes of the PDU of Frame f with each Signal at its value (default: init)."""

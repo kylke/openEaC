@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0003
+status: accepted, amends ADR-0003; amended: Domains and Module Generators may load shared Starlark from `domains/`
 ---
 
 # Domains and Module Generators, in Starlark
@@ -13,6 +13,8 @@ Adding a Module must not change the Config Generator, and one declaration in a C
 The Config Generator then renders the templates into `generated/config/<Module>/` of the Application and owns that directory as a whole (write, or `--check`).
 
 Domain and Module Generator logic, checks and their tests (`tests/*.star`) are written in Starlark so they live with their Domain or Module.
+
+Domains and Module Generators may `load("//domains/<path>.star", ...)`: Starlark a Domain shares, such as the defaults of its built-ins and the accessor that applies them, or the network model's `signal_bits`, so that a rule or a default is written once instead of copied into every reader. The Config Generator still knows no Domain by name: it only knows `domains/` as a directory, as it does to find the Domains, and evaluates each such file once. A Domain loads under a `_` name (`load(..., _DEFAULTS = "DEFAULTS")`): every public name of a `domain.star`, loaded ones included, is a Config Source built-in. Only a file that defines no built-in is meant to be loaded; Module Generators still load each other only through `@<Module>` and their `depends`.
 
 ## Considered Options
 

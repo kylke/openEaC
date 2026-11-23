@@ -9,6 +9,10 @@
 //! - runs every Domain's `_check(objects)`;
 //! - calls each Module Generator's `generate(objects)`
 //!   (`modules/<Name>/generator/module.star`), which returns the files to render.
+//!
+//! Domains and Module Generators may `load("//domains/<path>.star", ...)`: shared
+//! Starlark of the Domains (e.g. their defaults, or the network model), evaluated
+//! once. Module Generators may also `load("@<Module>", ...)` from their depends.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -99,7 +103,12 @@ pub struct Engine {
     lib_globals: Globals,
     user_globals: Globals,
     test_globals: Globals,
+    domains_root: PathBuf,
     domains: Vec<(String, FrozenModule)>,
+    /// Files loaded through `//domains/...`, evaluated once.
+    lib_cache: RefCell<HashMap<PathBuf, FrozenModule>>,
+    /// Files being loaded through `//domains/...`: a load cycle is an error.
+    loading: RefCell<HashSet<PathBuf>>,
     /// Files of Domains and Module Generators: never the "where" of a declaration.
     library_files: RefCell<HashSet<String>>,
     modules: BTreeMap<String, ModuleInfo>,
@@ -308,21 +317,38 @@ impl FileLoader for UserLoader<'_> {
     }
 }
 
-/// `load("@<Module>", ...)` for Module Generators, limited to declared dependencies.
-struct ModuleLoader<'a> {
+/// `load()` for Domains and Module Generators: `//domains/<path>.star` for every
+/// library file, and `@<Module>` for a Module Generator, limited to its depends.
+struct LibLoader<'a> {
     engine: &'a Engine,
-    module: String,
+    /// The Module Generator being evaluated; None for a Domain file.
+    module: Option<String>,
 }
 
-impl FileLoader for ModuleLoader<'_> {
+impl LibLoader<'_> {
+    fn who(&self) -> String {
+        self.module.as_ref().map_or_else(|| "a Domain".into(), |m| format!("Module Generator {m}"))
+    }
+}
+
+impl FileLoader for LibLoader<'_> {
     fn load(&self, path: &str) -> starlark::Result<FrozenModule> {
         let load = || -> Result<FrozenModule> {
-            let Some(name) = path.strip_prefix('@') else {
-                bail!("Module Generator {}: load(\"{path}\"): only \"@<Module>\" can be loaded", self.module);
+            if let Some(relative) = path.strip_prefix("//domains/") {
+                return self
+                    .engine
+                    .domain_library(relative)
+                    .map_err(|e| anyhow!("{}: load(\"{path}\"): {e:#}", self.who()));
+            }
+            let (Some(name), Some(me)) = (path.strip_prefix('@'), self.module.as_ref()) else {
+                bail!(
+                    "{}: load(\"{path}\"): only \"//domains/<path>.star\"{} can be loaded",
+                    self.who(),
+                    if self.module.is_some() { " and \"@<Module>\"" } else { "" }
+                );
             };
-            let me = &self.engine.modules[&self.module];
-            if !me.depends.iter().any(|d| d == name) {
-                bail!("Module Generator {}: cannot load @{name}: not in `depends` of its module.toml", self.module);
+            if !self.engine.modules[me].depends.iter().any(|d| d == name) {
+                bail!("Module Generator {me}: cannot load @{name}: not in `depends` of its module.toml");
             }
             self.engine.module_generator(name)
         };
@@ -349,7 +375,10 @@ impl Engine {
             lib_globals,
             user_globals,
             test_globals,
+            domains_root: domains_root.to_path_buf(),
             domains: Vec::new(),
+            lib_cache: RefCell::default(),
+            loading: RefCell::default(),
             library_files: RefCell::default(),
             modules: by_name,
             module_cache: RefCell::default(),
@@ -367,24 +396,43 @@ impl Engine {
         dirs.sort();
         for dir in dirs {
             let name = dir.file_name().expect("domain dir has a name").to_string_lossy().into_owned();
-            let frozen = engine.eval_lib_file(&dir.join("domain.star"), None)?;
+            let frozen = engine.domain_library(&format!("{name}/domain.star"))?;
             engine.domains.push((name, frozen));
         }
         Ok(engine)
+    }
+
+    /// The file `domains/<relative>` (a Domain, or Starlark it shares), evaluated once.
+    fn domain_library(&self, relative: &str) -> Result<FrozenModule> {
+        let relative = Path::new(relative);
+        let plain = relative.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !plain || relative.extension().is_none_or(|e| e != "star") {
+            bail!("{} is not a .star file under domains/", relative.display());
+        }
+        let path = self.domains_root.join(relative);
+        if let Some(m) = self.lib_cache.borrow().get(&path) {
+            return Ok(m.clone());
+        }
+        if !self.loading.borrow_mut().insert(path.clone()) {
+            bail!("load cycle through {}", path.display());
+        }
+        let frozen = self.eval_lib_file(&path, None);
+        self.loading.borrow_mut().remove(&path);
+        let frozen = frozen?;
+        self.lib_cache.borrow_mut().insert(path, frozen.clone());
+        Ok(frozen)
     }
 
     /// Evaluates a Domain or Module Generator file into a frozen module.
     fn eval_lib_file(&self, path: &Path, module: Option<&str>) -> Result<FrozenModule> {
         let ast = parse(path)?;
         self.library_files.borrow_mut().insert(path.display().to_string());
-        let loader = module.map(|m| ModuleLoader { engine: self, module: m.to_string() });
+        let loader = LibLoader { engine: self, module: module.map(str::to_string) };
         let module = Module::with_temp_heap(|env| -> Result<FrozenModule> {
             {
                 let mut eval = Evaluator::new(&env);
                 eval.extra = Some(self);
-                if let Some(loader) = &loader {
-                    eval.set_loader(loader);
-                }
+                eval.set_loader(&loader);
                 eval.eval_module(ast, &self.lib_globals).map_err(|e| self.error(&e))?;
             }
             env.freeze().map_err(|e| anyhow!("{e:?}"))
@@ -661,6 +709,49 @@ def generate(objects):
         let engine = Engine::new(&dir.path().join("domains"), modules.to_vec()).expect("engine");
         let message = error_of(engine.generate());
         assert!(message.contains("cannot load @B: not in `depends` of its module.toml"), "{message}");
+    }
+
+    #[test]
+    fn domains_and_module_generators_load_shared_starlark_from_domains() {
+        let dir = TempDir::new();
+        dir.write("domains/d/shared.star", "LIMIT = 3\ndef twice(n):\n    return 2 * n\n");
+        dir.write(
+            "domains/d/domain.star",
+            "load(\"//domains/d/shared.star\", _LIMIT = \"LIMIT\")\ndef thing(n = _LIMIT):\n    declare(\"thing\", n = n)\n",
+        );
+        dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
+        dir.write(
+            "modules/M/generator/module.star",
+            "load(\"//domains/d/shared.star\", \"twice\")\ndef generate(objects):\n    return {\"a.h\": (\"a.h.j2\", {\"n\": twice(objects[\"thing\"][0].n)})}\n",
+        );
+        let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
+        let engine = Engine::new(&dir.path().join("domains"), vec![module]).expect("engine");
+        let config = dir.write("config.star", "thing()\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        assert_eq!(engine.generate().expect("generates")["M"]["a.h"].context["n"], 6);
+        // Loaded under a private name, it is not a Config Source built-in.
+        let config = dir.write("config2.star", "_LIMIT\n");
+        let message = error_of(engine.run_file(&config, Role::Config));
+        assert!(message.contains("Variable `_LIMIT` not found"), "{message}");
+    }
+
+    #[test]
+    fn loads_outside_domains_and_cycles_are_refused() {
+        let cases = [
+            ("load(\"//domains/../x.star\", \"x\")", "is not a .star file under domains/"),
+            ("load(\"//domains/d/a.txt\", \"x\")", "is not a .star file under domains/"),
+            ("load(\"other.star\", \"x\")", "only \"//domains/<path>.star\" can be loaded"),
+            ("load(\"@M\", \"x\")", "only \"//domains/<path>.star\" can be loaded"),
+            ("load(\"//domains/d/a.star\", \"x\")", "load cycle through"),
+        ];
+        for (load, expected) in cases {
+            let dir = TempDir::new();
+            dir.write("domains/d/a.star", "load(\"//domains/d/b.star\", \"y\")\nx = y\n");
+            dir.write("domains/d/b.star", "load(\"//domains/d/a.star\", \"x\")\ny = x\n");
+            dir.write("domains/d/domain.star", &format!("{load}\n"));
+            let message = error_of(Engine::new(&dir.path().join("domains"), vec![]));
+            assert!(message.contains(expected), "{load}: {message}");
+        }
     }
 
     #[test]
