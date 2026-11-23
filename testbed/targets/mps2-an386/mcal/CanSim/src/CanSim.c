@@ -31,13 +31,14 @@
 #define CANSIM_TIMER_VALUE      (*(volatile uint32*)(0x40001004u))
 #define CANSIM_TIMER_TICKS_P_US (25u)
 
-#define CANSIM_PROTOCOL_VERSION (1u)
-#define CANSIM_RECORD_HELLO     (0x00u)
-#define CANSIM_RECORD_FRAME     (0x01u)
-#define CANSIM_FLAG_EXTENDED    (0x01u)
-#define CANSIM_FLAG_REMOTE      (0x02u)
-#define CANSIM_CAN_ID_EXTENDED  (0x80000000u) /* Can_IdType: bit 31 marks an extended id */
-#define CANSIM_CAN_ID_MASK      (0x1FFFFFFFu)
+#define CANSIM_PROTOCOL_VERSION     (2u)
+#define CANSIM_RECORD_HELLO         (0x00u)
+#define CANSIM_RECORD_FRAME         (0x01u)
+#define CANSIM_RECORD_HELLO_REQUEST (0x02u)
+#define CANSIM_FLAG_EXTENDED        (0x01u)
+#define CANSIM_FLAG_REMOTE          (0x02u)
+#define CANSIM_CAN_ID_EXTENDED      (0x80000000u) /* Can_IdType: bit 31 marks an extended id */
+#define CANSIM_CAN_ID_MASK          (0x1FFFFFFFu)
 
 /* Frame record: type, can_id (4), flags, length, time_us (4), data (0..8). */
 #define CANSIM_FRAME_HEADER (11u)
@@ -179,6 +180,14 @@ static Std_ReturnType CanSim_Queue(uint8* record, uint8 length, boolean confirm,
     return result;
 }
 
+/* At Can_Init, and for each hello request (spec section 2): dropped when the
+ * queue is full, the bus side asks again. */
+static void CanSim_SendHello(void)
+{
+    uint8 hello[] = {CANSIM_RECORD_HELLO, CANSIM_PROTOCOL_VERSION, CAN_SIM_CONTROLLER};
+    (void)CanSim_Queue(hello, (uint8)sizeof(hello), FALSE, 0u);
+}
+
 static void CanSim_ChannelInit(void)
 {
     SuspendAllInterrupts();
@@ -193,9 +202,7 @@ static void CanSim_ChannelInit(void)
     CANSIM_UART_INT     = CANSIM_INT_TX | CANSIM_INT_RX;
     CANSIM_UART_CTRL    = CANSIM_UART_TX_EN | CANSIM_UART_RX_EN | CANSIM_UART_TX_INT | CANSIM_UART_RX_INT;
     ResumeAllInterrupts();
-
-    uint8 hello[] = {CANSIM_RECORD_HELLO, CANSIM_PROTOCOL_VERSION, CAN_SIM_CONTROLLER};
-    (void)CanSim_Queue(hello, (uint8)sizeof(hello), FALSE, 0u);
+    CanSim_SendHello();
 }
 
 /* The controller left STARTED: frames not yet sent are dropped, unconfirmed. */
@@ -326,8 +333,16 @@ static void CanSim_HandleRecord(void)
 {
     uint8 record[CANSIM_ENCODED_MAX];
     uint8 length = 0u;
-    if ((CanSim_CobsDecode(CanSim_RxBuffer, CanSim_RxLength, record, &length) == E_OK)
-        && (length >= CANSIM_FRAME_HEADER) && (record[0] == CANSIM_RECORD_FRAME) && (record[6] <= 8u)
+    if (CanSim_CobsDecode(CanSim_RxBuffer, CanSim_RxLength, record, &length) != E_OK)
+    {
+        /* Not a record: dropped. */
+    }
+    else if ((length == 1u) && (record[0] == CANSIM_RECORD_HELLO_REQUEST))
+    {
+        CanSim_SendHello();
+    }
+    else if (
+        (length >= CANSIM_FRAME_HEADER) && (record[0] == CANSIM_RECORD_FRAME) && (record[6] <= 8u)
         && (length == (CANSIM_FRAME_HEADER + record[6])) && ((record[5] & CANSIM_FLAG_REMOTE) == 0u))
     {
         Can_IdType id = (Can_IdType)record[1] | ((Can_IdType)record[2] << 8u) | ((Can_IdType)record[3] << 16u)
@@ -338,7 +353,10 @@ static void CanSim_HandleRecord(void)
         }
         (void)CanSim_Receive(id, &record[CANSIM_FRAME_HEADER], record[6]);
     }
-    /* Other records (hello, remote frames, unknown types) are ignored. */
+    else
+    {
+        /* Other records (hello, remote frames, unknown types) are ignored. */
+    }
 }
 
 void Can_CAN0_RxInterrupt(void);

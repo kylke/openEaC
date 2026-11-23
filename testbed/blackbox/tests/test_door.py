@@ -136,3 +136,11 @@ def test_a_record_that_lost_its_last_byte_is_dropped(door):
     channel.send(0x200, bytes([0x00, 0x34, 0x12, 0x01]))
     door.wait_console(r"^LockRequest 0$")
     assert "LockRequest 1" not in door.console, door.console
+
+
+def test_the_door_answers_a_hello_request(door):
+    """spec/bus-channel.md, version 2: a client that joins a running ECU asks for its
+    hello, and the ECU sends one again."""
+    channel = door.channels["Body"]
+    assert channel.hello == (2, 0)
+    assert channel.request_hello(timeout=HANG_S) == 0
