@@ -166,3 +166,14 @@ def test_an_ecu_must_send_and_receive():
     ])
     implements(network = only_sends, ecu = "Door", buses = {"Body": "CAN0"})
     assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")
+
+def test_an_ecu_that_only_receives_is_refused_at_its_implements():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    only_receives = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
+        frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10, signals = [
+            signal(name = "CmdValue", start_bit = 0, bits = 8, receivers = ["Door"]),
+        ]),
+    ])
+    implements(network = only_receives, ecu = "Door", buses = {"Body": "CAN0"})  # line 177
+    assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")
+    assert_fails(lambda: generate("Com"), "test_generate.star:177:")

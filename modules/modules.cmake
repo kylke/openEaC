@@ -261,6 +261,9 @@ function(eac_add_generator_tests)
         get_property(uses GLOBAL PROPERTY EAC_MODULE_${name}_USES)
         eac_module_generator_args(module_args ${name} ${uses})
         _eac_add_generator_test(generator-${name}-tests "${dir}/generator/tests" ${module_args})
+        # tests/alone/: the Module with its depends only, without the Modules it uses.
+        eac_module_generator_args(alone_args ${name})
+        _eac_add_generator_test(generator-${name}-alone-tests "${dir}/generator/tests/alone" ${alone_args})
     endforeach()
 endfunction()
 

@@ -91,8 +91,7 @@ def _c_value(s, kind):
     return hex(raw) + ("ULL" if width == 64 else "u")
 
 def generate(objects):
-    if "PduR" not in modules():
-        error(None, "Com sends and receives through PduR: the Application needs the PduR Module")
+    # PduR is in Com's depends (module.toml): always configured with it.
     frames = ecu_frames(objects)
     tx_frames = frames.tx if frames else []
     rx_frames = frames.rx if frames else []

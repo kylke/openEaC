@@ -12,16 +12,12 @@ load("@PduR", "ecu_frames")
 
 FILES = ["CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_Cfg.c", "CanIf_PBcfg.h", "CanIf_PBcfg.c"]
 
-# Ids of the Upper layer functions (CanIf_Up*Array); PduR is the only upper layer.
-UPPER = "PduR"
-
 def _policy(objects):
     settings = objects.get("development", [])
     return settings[0] if settings else struct(error_detection = True, version_info_apis = False)
 
 def generate(objects):
-    if UPPER not in modules():
-        error(None, "CanIf passes Frames to PduR: the Application needs the PduR Module")
+    # PduR is in CanIf's depends (module.toml): always configured with it.
     frames = ecu_frames(objects)
     tx = frames.tx if frames else []
     rx = frames.rx if frames else []
