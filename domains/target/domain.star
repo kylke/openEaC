@@ -47,6 +47,8 @@ def can_controller(
 def _check(objects):
     controllers = objects.get("can_controller", [])
     seen = {}
+    ids = {}
+    hardware_objects = {}  # handle -> where: HOHs are numbered across the whole driver
     for c in controllers:
         if c.role == "config":
             error(c, "can_controller() belongs in the Target Description, not in a Config Source")
@@ -57,8 +59,16 @@ def _check(objects):
         seen[c.name] = c.location
         if c.id < 0 or c.id > 255:
             error(c, "can_controller `%s`: id must be 0 to 255" % c.name)
+        if c.id in ids:
+            error(c, "can_controller `%s`: id %d already used by `%s` (at %s)" % (c.name, c.id, ids[c.id].name, ids[c.id].location))
+        ids[c.id] = c
         if c.transmit_object < 0 or c.receive_object < 0 or c.transmit_object == c.receive_object:
             error(c, "can_controller `%s`: transmit_object and receive_object must be different, non-negative handles" % c.name)
+        for handle in [c.transmit_object, c.receive_object]:
+            if handle in hardware_objects:
+                other = hardware_objects[handle]
+                error(c, "can_controller `%s`: hardware object %d already used by `%s` (at %s)" % (c.name, handle, other.name, other.location))
+            hardware_objects[handle] = c
         interrupts = [c.rx_irq != None, c.tx_irq != None, c.isr_priority != None]
         if any(interrupts) and not all(interrupts):
             error(c, "can_controller `%s`: rx_irq, tx_irq and isr_priority go together" % c.name)

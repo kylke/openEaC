@@ -30,3 +30,18 @@ def test_controller_names_are_c_identifiers():
 def test_controller_interrupts_go_together():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0")
     assert_fails(check, "can_controller `CAN0`: rx_irq, tx_irq and isr_priority go together")
+
+def test_controller_ids_are_unique():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    can_controller(name = "CAN1", id = 0, transmit_object = 2, receive_object = 3)
+    assert_fails(check, "can_controller `CAN1`: id 0 already used by `CAN0` (at ")
+
+def test_hardware_objects_are_unique_across_controllers():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    can_controller(name = "CAN1", id = 1, transmit_object = 2, receive_object = 1)
+    assert_fails(check, "can_controller `CAN1`: hardware object 1 already used by `CAN0` (at ")
+
+def test_two_controllers_with_their_own_ids_and_objects_pass():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    can_controller(name = "CAN1", id = 1, transmit_object = 2, receive_object = 3)
+    check()
