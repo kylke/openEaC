@@ -8,6 +8,8 @@
 # (adr/0009). implements() declares its objects ("bus", "ecu", "frame", "pdu",
 # "signal"), so Module Generators read them like any other declaration.
 
+load("//domains/communication/settings.star", _DEFAULTS = "DEFAULTS", _settings = "communication_settings")
+
 ON_TIMEOUT = ["keep", "init"]
 
 def implements(*, network: dict, ecu: str, buses: dict[str, str]):
@@ -65,7 +67,7 @@ def receive(
         on_timeout = on_timeout,
     )
 
-def communication(*, main_period_ms: int = 10):
+def communication(*, main_period_ms: int = _DEFAULTS.main_period_ms):
     """How often the Application runs the communication main functions; every
     period and timeout must be a multiple of it."""
     declare("communication", main_period_ms = main_period_ms)
@@ -88,7 +90,7 @@ def _check(objects):
 
     if len(settings) > 1:
         error(settings[1], "communication() called more than once")
-    main_period = settings[0].main_period_ms if settings else 10
+    main_period = _settings(objects).main_period_ms
     for s in settings:
         if s.main_period_ms <= 0:
             error(s, "main_period_ms must be positive, got %d" % s.main_period_ms)

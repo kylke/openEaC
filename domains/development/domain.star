@@ -3,13 +3,15 @@
 # about reported errors (adr/0005). Read by the Det Module Generator; later by
 # every BSW Module Generator (error detection, version info APIs).
 
+load("//domains/development/settings.star", _DEFAULTS = "DEFAULTS")
+
 REPORTS = ["development", "runtime", "transient"]
 
 def development(
         *,
-        error_detection: bool = True,
-        version_info_apis: bool = False,
-        halt: str | None = None):
+        error_detection: bool = _DEFAULTS.error_detection,
+        version_info_apis: bool = _DEFAULTS.version_info_apis,
+        halt: str | None = _DEFAULTS.halt):
     """Project-wide policies. error_detection: BSW modules check their inputs and
     report development errors. version_info_apis: every BSW module provides
     <Module>_GetVersionInfo. halt: C function called when a development error

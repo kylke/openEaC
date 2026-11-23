@@ -12,6 +12,8 @@
 # received ones. PduR source ids are the sent Frames then the received ones; its
 # destination ids are in the same order.
 
+load("//domains/development/settings.star", "development_policy")
+
 FILES = ["PduR_Cfg.h", "PduR_Cfg.c", "PduR_PBcfg.h", "PduR_PBcfg.c", "PduR_Com.h", "PduR_CanIf.h"]
 
 # Modules at both ends of the routes, in PduR_BswModuleConfigData order.
@@ -71,10 +73,6 @@ def ecu_frames(objects):
         key = lambda c: c.id,
     ))
 
-def _policy(objects):
-    settings = objects.get("development", [])
-    return settings[0] if settings else struct(error_detection = True, version_info_apis = False)
-
 def generate(objects):
     for needed in [UPPER, LOWER]:
         if needed not in modules():
@@ -82,7 +80,7 @@ def generate(objects):
     frames = ecu_frames(objects)
     tx = frames.tx if frames else []
     rx = frames.rx if frames else []
-    policy = _policy(objects)
+    policy = development_policy(objects)
 
     routes = []
     for i, f in enumerate(tx):

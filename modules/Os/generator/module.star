@@ -6,6 +6,8 @@
 # ids in Config Contract order and computes every value the templates print.
 # Single core for now.
 
+load("//domains/os/settings.star", "os_settings")
+
 IDLE_TASK = "Os_IdleTask_Core0"
 SYSTEM_COUNTER = "SystemTimer_Core0"
 TIMER_ISR = "Os_SysTimerIsr_Core0"
@@ -14,7 +16,6 @@ GENERATED_NAMES = [IDLE_TASK, SYSTEM_COUNTER, TIMER_ISR]
 # Stack of the idle task, the system stack and the system timer ISR, in bytes.
 OS_STACK_SIZE = 1024
 MAX_EVENTS = 32
-DEFAULT_TICK_US = 1000
 
 # Config files with content: one template each, named <file>.j2.
 FILES = [
@@ -160,15 +161,15 @@ def generate(objects):
     if not targets:
         error(None, "the Target Description does not call target()")
     target = targets[0]
-    settings = objects.get("os", [])
-    setting = settings[0] if settings else None
+    declared = objects.get("os", [])
+    setting = os_settings(objects)
     declared_tasks = objects.get("task", [])
     declared_alarms = objects.get("alarm", [])
 
-    tick_us = setting.tick_us if setting else DEFAULT_TICK_US
+    tick_us = setting.tick_us
     clock_hz = target.system_timer_clock_hz
     if (clock_hz * tick_us) % 1000000 != 0:
-        error(setting if setting else target, "a tick of %d us is not a whole number of system timer cycles at %d Hz" % (tick_us, clock_hz))
+        error(declared[0] if declared else target, "a tick of %d us is not a whole number of system timer cycles at %d Hz" % (tick_us, clock_hz))
 
     tasks = _tasks(declared_tasks)
     priority_max, ready_queue = _ready_queue(tasks)
@@ -203,11 +204,11 @@ def generate(objects):
         isrs = isrs,
         isr2_priority_max = max([i.priority for i in isrs]),
         hooks = struct(
-            startup = setting.startup_hook if setting else False,
-            shutdown = setting.shutdown_hook if setting else False,
-            error = setting.error_hook if setting else False,
-            pretask = setting.pretask_hook if setting else False,
-            posttask = setting.posttask_hook if setting else False,
+            startup = setting.startup_hook,
+            shutdown = setting.shutdown_hook,
+            error = setting.error_hook,
+            pretask = setting.pretask_hook,
+            posttask = setting.posttask_hook,
         ),
         system_timer_clock_hz = clock_hz,
         tick_us = tick_us,

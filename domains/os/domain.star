@@ -3,14 +3,16 @@
 # Rules here are about the declared objects among themselves; limits of a
 # particular OS implementation belong to its Module Generator.
 
+load("//domains/os/settings.star", _DEFAULTS = "DEFAULTS")
+
 def os(
         *,
-        startup_hook: bool = False,
-        shutdown_hook: bool = False,
-        error_hook: bool = False,
-        pretask_hook: bool = False,
-        posttask_hook: bool = False,
-        tick_us: int = 1000):
+        startup_hook: bool = _DEFAULTS.startup_hook,
+        shutdown_hook: bool = _DEFAULTS.shutdown_hook,
+        error_hook: bool = _DEFAULTS.error_hook,
+        pretask_hook: bool = _DEFAULTS.pretask_hook,
+        posttask_hook: bool = _DEFAULTS.posttask_hook,
+        tick_us: int = _DEFAULTS.tick_us):
     """OS-wide settings: the hooks the Application implements, the tick length."""
     declare(
         "os",

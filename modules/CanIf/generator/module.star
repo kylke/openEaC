@@ -9,12 +9,9 @@
 # filters received ids in software. Upper layer: PduR only.
 
 load("@PduR", "ecu_frames")
+load("//domains/development/settings.star", "development_policy")
 
 FILES = ["CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_Cfg.c", "CanIf_PBcfg.h", "CanIf_PBcfg.c"]
-
-def _policy(objects):
-    settings = objects.get("development", [])
-    return settings[0] if settings else struct(error_detection = True, version_info_apis = False)
 
 def generate(objects):
     # PduR is in CanIf's depends (module.toml): always configured with it.
@@ -22,7 +19,7 @@ def generate(objects):
     tx = frames.tx if frames else []
     rx = frames.rx if frames else []
     used = frames.controllers if frames else []
-    policy = _policy(objects)
+    policy = development_policy(objects)
 
     # Controller i, its HTH i and its HRH i; its Frames are contiguous (ecu_frames order).
     controllers = []

@@ -13,6 +13,8 @@
 
 load("@PduR", "ecu_frames")
 load("//domains/communication/network.star", "signal_bits")
+load("//domains/communication/settings.star", "communication_settings")
+load("//domains/development/settings.star", "development_policy")
 
 FILES = ["Com_Cfg.h", "Com_Cfg.c", "Com_PBcfg.h", "Com_PBcfg.c"]
 
@@ -29,10 +31,6 @@ BUFFERS = {
     "32": ("32Bit", "32BIT", "uint32", 4),
     "64": ("64Bit", "64BIT", "uint64", 8),
 }
-
-def _policy(objects):
-    settings = objects.get("development", [])
-    return settings[0] if settings else struct(error_detection = True, version_info_apis = False)
 
 def _buffer_kind(s):
     if s.bits == 1 and not s.signed:
@@ -95,9 +93,8 @@ def generate(objects):
     if frames and (not tx_frames or not rx_frames):
         # Upstream Com does not compile without Rx or without Tx I-PDUs.
         error(objects["implements"][0], "Com needs at least one Frame that `%s` sends and one it receives (not supported yet: an ECU that only sends or only receives)" % frames.ecu)
-    policy = _policy(objects)
-    settings = objects.get("communication", [])
-    period = settings[0].main_period_ms if settings else 10
+    policy = development_policy(objects)
+    period = communication_settings(objects).main_period_ms
     receive = {r.signal: r for r in objects.get("receive", [])}
 
     # Value buffers: Rx Signals first, then Tx Signals, by type.
