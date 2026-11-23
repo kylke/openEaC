@@ -8,6 +8,8 @@
 #include "Os_Mcu_Config.h"
 #include "Os_Mcu_Timer.h"
 
+#define OS_MCU_SYSTICK_RELOAD_MAX (0x00FFFFFFU) /* SYST_RVR is 24 bits */
+
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"
 
@@ -56,6 +58,15 @@ void Os_Hal_InitCPU(void)
     Os_Arch_FpuInit();
 #endif
     Os_Arch_InterruptInit(OS_CORE_ID_0);
+#if (TRUE == CFG_SYSTEM_TIMER_ENABLE)
+    /* Os_Arch_InitIntPrio enables every ISR source, SysTick too, before
+     * Os_Arch_InitSysTimer has given it a reload value: QEMU stops a SysTick
+     * enabled with reload 0 ("Timer with delta zero, disabling"). A full-range
+     * reload keeps that short enable from expiring; Os_Arch_InitSysTimer then
+     * stops SysTick and sets the real period, as before. */
+    OS_ARCH_SYSTICK_COUNTER_REG = OS_NUM_0;
+    OS_ARCH_SYSTICK_RELOAD_REG  = OS_MCU_SYSTICK_RELOAD_MAX;
+#endif
     Os_Arch_InitIntPrio(OS_CORE_ID_0);
 #if (TRUE == CFG_SYSTEM_TIMER_ENABLE)
     Os_Arch_InitSysTimer(OS_CORE_ID_0);
