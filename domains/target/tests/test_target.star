@@ -2,7 +2,7 @@
 # Target Domain.
 
 def _target(**overrides):
-    args = dict(system_timer_irq = "IRQ", system_timer_clock_hz = 1000, system_timer_isr_priority = 2)
+    args = dict(system_timer_irq = "IRQ", system_timer_clock_hz = 1000, system_timer_isr_priority = 2, system_timer_cycles_max = 16777216, isr_priority_max = 15)
     args.update(overrides)
     target(**args)
 
@@ -21,7 +21,7 @@ def test_clock_must_be_positive():
 
 def test_timer_isr_priority_is_at_least_1():
     _target(system_timer_isr_priority = 0)
-    assert_fails(check, "system_timer_isr_priority must be at least 1")
+    assert_fails(check, "system_timer_isr_priority must be 1 to 15 (isr_priority_max), got 0")
 
 def test_controller_names_are_c_identifiers():
     can_controller(name = "CAN 0", id = 0, transmit_object = 0, receive_object = 1)
@@ -44,4 +44,48 @@ def test_hardware_objects_are_unique_across_controllers():
 def test_two_controllers_with_their_own_ids_and_objects_pass():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     can_controller(name = "CAN1", id = 1, transmit_object = 2, receive_object = 3)
+    check()
+
+# Upper limits.
+
+def test_timer_isr_priority_is_at_most_isr_priority_max():
+    _target(system_timer_isr_priority = 16)
+    assert_fails(check, "system_timer_isr_priority must be 1 to 15 (isr_priority_max), got 16")
+
+def test_timer_isr_priority_can_be_isr_priority_max():
+    _target(system_timer_isr_priority = 15)
+    check()
+
+def test_isr_priority_max_is_at_least_1():
+    _target(isr_priority_max = 0, system_timer_isr_priority = 1)
+    assert_fails(check, "isr_priority_max must be at least 1, got 0")
+
+def test_timer_cycles_max_is_positive():
+    _target(system_timer_cycles_max = 0)
+    assert_fails(check, "system_timer_cycles_max must be positive, got 0")
+
+def test_controller_isr_priority_is_at_most_isr_priority_max():
+    _target()
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 16)
+    assert_fails(check, "can_controller `CAN0`: isr_priority must be at most 15 (isr_priority_max), got 16")
+
+def test_controller_isr_priority_can_be_isr_priority_max():
+    _target()
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 15)
+    check()
+
+def test_controller_id_is_at_most_255():
+    can_controller(name = "CAN0", id = 256, transmit_object = 0, receive_object = 1)
+    assert_fails(check, "can_controller `CAN0`: id must be 0 to 255")
+
+def test_hardware_objects_fit_can_hw_handle_type():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 65535)
+    assert_fails(check, "can_controller `CAN0`: receive_object must be 0 to 65534 (Can_HwHandleType), got 65535")
+
+def test_hardware_objects_are_not_negative():
+    can_controller(name = "CAN0", id = 0, transmit_object = -1, receive_object = 1)
+    assert_fails(check, "can_controller `CAN0`: transmit_object must be 0 to 65534 (Can_HwHandleType), got -1")
+
+def test_the_last_hardware_object_passes():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 65534)
     check()

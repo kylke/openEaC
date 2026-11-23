@@ -13,7 +13,7 @@ Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_OS`, chapter 10: how each configuration c
 
 | AUTOSAR container / parameter | Here | How |
 |---|---|---|
-| `OsTask`: `OsTaskPriority`, `OsTaskAutostart`, `OsTaskEventRef` | declared | `task(name, priority, autostart, events)`; a task with events is an extended task |
+| `OsTask`: `OsTaskPriority`, `OsTaskAutostart`, `OsTaskEventRef` | declared | `task(name, priority, autostart, events)`; priority 1 to 254 (0 is the idle task's); a task with events is an extended task |
 | `OsTask`: stack size (implementation-specific) | declared | `task(stack_size)`, a positive multiple of 8 bytes |
 | `OsTask/OsTaskActivation` | derived | 1 for every task |
 | `OsTask/OsTaskSchedule` | derived | `FULL` (preemptive) for every task |
@@ -24,9 +24,9 @@ Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_OS`, chapter 10: how each configuration c
 | `OsAlarm/OsAlarmCallback`, `OsAlarmIncrementCounter` | not supported yet | |
 | `OsAlarm/OsAlarmAutostart` | not supported yet | alarms are started by the application (`SetRelAlarm`, `SetAbsAlarm`) |
 | `OsCounter` | derived | the system counter `SystemTimer_Core0`; the only counter alarms can use |
-| `OsCounter/OsSecondsPerTick`, `OsDriver` (hardware counter) | declared | `os(tick_us)`, on the Target's system timer (`target(system_timer_irq, system_timer_clock_hz)`) |
+| `OsCounter/OsSecondsPerTick`, `OsDriver` (hardware counter) | declared | `os(tick_us)`, on the Target's system timer (`target(system_timer_irq, system_timer_clock_hz)`): a whole number of timer cycles, at most `target(system_timer_cycles_max)` |
 | `OsCounter`: software counters (`IncrementCounter`) | not supported yet | |
-| `OsIsr` (category 2) | derived | the system timer ISR, and the CAN controllers' ISRs (see above) |
+| `OsIsr` (category 2) | derived | the system timer ISR, and the CAN controllers' ISRs (see above); priorities 1 to `target(isr_priority_max)` |
 | `OsIsr` for application interrupts, category 1 | not supported yet | no `isr()` built-in |
 | `OsOS/OsHooks`: `OsStartupHook`, `OsShutdownHook`, `OsErrorHook`, `OsPreTaskHook`, `OsPostTaskHook` | declared | `os(startup_hook, shutdown_hook, error_hook, pretask_hook, posttask_hook)` |
 | `OsOS/OsHooks/OsProtectionHook` | not supported yet | needs scalability class 2 or more |
@@ -57,6 +57,7 @@ Learned by building against the kernel; none is documented upstream. The Module 
 - Alarm actions are Config-generated callbacks (`Os_AlarmCfg[].AlarmCallback`), and ISR bodies are Config-generated wrappers using `OS_HAL_ISR2_PROLOGUE/EPILOGUE`, installed through `Os_IntInstall`. Interrupt sources are Port or MCU Layer symbols (`OS_ISR_SysTick_IRQn`, `OS_ISR_UART1_RX_ADDR`): `Os_Interrupt_Cfg.c` includes `Os_Hal_Define.h`, the MCU Layer's header that gathers both. The Port enables every installed source in `StartOS()`; a peripheral that does not enable its own interrupt never raises it.
 - `Os_Core_CfgData.h` is for Port sources only; including it from `Os_CfgData.h` creates an include cycle through `Os_Arch_Irq.h`.
 - Application modes are bit masks (`OSDEFAULTAPPMODE` = 0x1). Interrupt priorities are logical: 1 lowest, higher more urgent.
+- Limits the Config is checked against: task priorities up to 254, since `Os_ReadyQueueManageType.PriorityMax` (the highest priority plus one) is a `uint8` and the template's cast would truncate it silently. On Cortex-M, a logical ISR priority p is written to the NVIC as `((p - 1) ^ 0xFF) << (8 - OS_MCU_NVIC_PRIO_BITS)`, truncated to 8 bits: p above 2^bits wraps around to a low priority, and p = 2^bits is hardware priority 0, which `SuspendOSInterrupts` cannot mask (BASEPRI 0 masks nothing). So category-2 ISRs go up to 2^bits - 1, the Target's `isr_priority_max`. SysTick reloads with `Os_SysTimerValue - 1` in a 24-bit register: a tick lasts at most 2^24 cycles (`system_timer_cycles_max`).
 - Initialize Config tables with designated initializers (`.Field = ...`): Upstream structs have `#if`-dependent fields.
 
 ## Overrides

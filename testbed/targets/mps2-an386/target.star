@@ -6,6 +6,10 @@ target(
     system_timer_irq = "OS_ISR_SysTick_IRQn",  # Cortex-M SysTick exception
     system_timer_clock_hz = 25000000,  # mps2 SYSCLK
     system_timer_isr_priority = 2,  # logical: 1 lowest
+    system_timer_cycles_max = 16777216,  # SysTick: 24-bit reload register, 2^24 cycles
+    # 2^OS_MCU_NVIC_PRIO_BITS - 1 (mcu/include/Os_Mcu_Config.h, checked by target.cmake):
+    # the Port masks category-2 ISRs with BASEPRI, which cannot mask the top level.
+    isr_priority_max = 15,
     fpu = False,  # C code is built soft-float
 )
 

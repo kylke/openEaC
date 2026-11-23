@@ -5,7 +5,7 @@
 load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
 
 def _target(clock_hz = 25000000):
-    target(system_timer_irq = "IRQ", system_timer_clock_hz = clock_hz, system_timer_isr_priority = 2)
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = clock_hz, system_timer_isr_priority = 2, system_timer_cycles_max = 16777216, isr_priority_max = 15)
 
 def _context():
     return generate("Os")["Os_Cfg.h"][1]
@@ -169,3 +169,27 @@ def test_errors_of_an_object_point_at_its_line():
     _target()
     task(name = "A", priority = 0)  # line 170
     assert_fails(lambda: generate("Os"), "test_generate.star:170:")
+
+# Upper limits.
+
+def test_task_priority_is_at_most_254():
+    _target()
+    task(name = "A", priority = 255)
+    assert_fails(lambda: generate("Os"), "task `A`: priority 255 is above 254, the highest this OS supports")
+
+def test_task_priority_254_passes():
+    _target()
+    task(name = "A", priority = 254)
+    ctx = _context()
+    assert_eq(ctx["priority_max"], 255)
+    assert_eq(len(ctx["ready_queue"]), 255)
+
+def test_tick_fits_the_system_timer():
+    _target()
+    os(tick_us = 671089)  # 25 MHz: 16777225 cycles, 9 more than a 24-bit SysTick counts
+    assert_fails(lambda: generate("Os"), "a tick of 671089 us is 16777225 system timer cycles at 25000000 Hz; the timer counts at most 16777216 (system_timer_cycles_max)")
+
+def test_the_longest_tick_passes():
+    _target(clock_hz = 16000000)
+    os(tick_us = 1048576)  # 16 MHz: exactly 2^24 cycles
+    assert_eq(_context()["system_timer_reload"], 16777216)
