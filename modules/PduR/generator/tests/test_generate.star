@@ -69,3 +69,22 @@ def test_six_files():
     assert_eq(sorted(generate("PduR").keys()), [
         "PduR_CanIf.h", "PduR_Cfg.c", "PduR_Cfg.h", "PduR_Com.h", "PduR_PBcfg.c", "PduR_PBcfg.h",
     ])
+
+def test_ecu_frames_gives_every_layer_its_ids():
+    """The ids Com, CanIf and PduR use for each Frame, decided by ecu_frames only."""
+    _network()
+    implements(network = NET, ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN1"})
+    frames = generate("PduR")["PduR_Cfg.h"][1]["routes"]
+    routes = [(r["pdu"], r["direction"], r["src_module_pdu"], r["dest_module_pdu"]) for r in frames]
+    # Tx: Com I-PDU (after the one Rx I-PDU) -> CanIf Tx Pdu; Rx: CanIf Rx Pdu -> Com I-PDU.
+    assert_eq(routes, [
+        ("Beta", "tx", 1, 0),
+        ("Zeta", "tx", 2, 1),
+        ("Alpha", "tx", 3, 2),
+        ("Cmd", "rx", 0, 0),
+    ])
+    canif = generate("CanIf")["CanIf_Cfg.h"][1]
+    assert_eq([(f["name"], f["pdur_dest"]) for f in canif["tx"]], [("Beta", 0), ("Zeta", 1), ("Alpha", 2)])
+    assert_eq([(f["name"], f["pdur_src"]) for f in canif["rx"]], [("Cmd", 3)])
+    com = generate("Com")["Com_Cfg.h"][1]
+    assert_eq([(p["name"], p["pdur_src"]) for p in com["tx_ipdus"]], [("Beta", 0), ("Zeta", 1), ("Alpha", 2)])

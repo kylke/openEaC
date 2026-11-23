@@ -119,6 +119,11 @@ def generate(objects):
         buffers[kind].append(struct(signal = s.name, value = _c_value(s, kind)))
         return entry
 
+    # Com emits its Rx I-PDUs, then its Tx I-PDUs: that order gives their handles.
+    for n, f in enumerate(rx_frames + tx_frames):
+        if f.com_ipdu != n:
+            fail("Com: I-PDU `%s` would get handle %d, ecu_frames says %d" % (f.pdu, n, f.com_ipdu))
+
     rx_signals = []
     rx_ipdus = []
     timeouts = []
@@ -187,7 +192,7 @@ def generate(objects):
             buffer_offset = offset,
             signals_start = first,
             signals_end = len(tx_signals),
-            pdur_src = i,  # PduR source Pdu of the route Com -> CanIf (ecu_frames order)
+            pdur_src = f.pdur_src,  # PduR source Pdu of the route Com -> CanIf
             mode = mode,
             mode_ref = period_ref,
             init = _pack(f, {}),

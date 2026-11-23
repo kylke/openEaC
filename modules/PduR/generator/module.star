@@ -31,7 +31,12 @@ def ecu_frames(objects):
                   (pdu: the name of its PDU), plus send and period_ms of its PDU,
                   signals (the PDU's Signals sorted by start_bit, for rx only
                   those the ECU receives) and controller (the Target's
-                  can_controller of its bus).
+                  can_controller of its bus). And the ids every layer uses
+                  for it, decided here only, so the layers agree:
+                    com_ipdu   its I-PDU handle in Com (Rx I-PDUs first, then Tx)
+                    canif_pdu  its L-PDU handle in CanIf (Tx and Rx numbered apart)
+                    pdur_src   the source Pdu of its PduR route (Tx routes first)
+                    pdur_dest  the destination Pdu of that route (one per route)
       controllers the Target's CAN controllers the ECU uses, by id.
     """
     roles = objects.get("implements", [])
@@ -42,9 +47,13 @@ def ecu_frames(objects):
     signals = objects.get("signal", [])
     pdus = {p.name: p for p in objects.get("pdu", [])}
 
-    def with_signals(f, own):
+    def with_signals(f, own, ids):
         p = pdus[f.pdu]
         return struct(
+            com_ipdu = ids[0],
+            canif_pdu = ids[1],
+            pdur_src = ids[2],
+            pdur_dest = ids[2],
             name = f.name,
             bus = f.bus,
             id = f.id,
@@ -66,8 +75,11 @@ def ecu_frames(objects):
 
     frames = [f for f in objects.get("frame", []) if sent(f) or received(f)]
     frames = sorted(frames, key = lambda f: (controllers[role.buses[f.bus]].id, f.name))
-    tx = [with_signals(f, lambda s: True) for f in frames if sent(f)]
-    rx = [with_signals(f, lambda s: role.ecu in s.receivers) for f in frames if received(f)]
+    sent_frames = [f for f in frames if sent(f)]
+    received_frames = [f for f in frames if received(f)]
+    n_tx, n_rx = len(sent_frames), len(received_frames)
+    tx = [with_signals(f, lambda s: True, (n_rx + i, i, i)) for i, f in enumerate(sent_frames)]
+    rx = [with_signals(f, lambda s: role.ecu in s.receivers, (j, j, n_tx + j)) for j, f in enumerate(received_frames)]
     return struct(ecu = role.ecu, tx = tx, rx = rx, controllers = sorted(
         [controllers[c] for c in role.buses.values()],
         key = lambda c: c.id,
@@ -82,27 +94,27 @@ def generate(objects):
     rx = frames.rx if frames else []
     policy = development_policy(objects)
 
-    routes = []
-    for i, f in enumerate(tx):
-        routes.append(struct(
-            pdu = f.pdu,
-            direction = "tx",
-            src_module = 0,
-            src_module_pdu = len(rx) + i,  # Com I-PDU: Com numbers Rx I-PDUs first, then Tx
-            dest_module = 1,
-            dest_module_pdu = i,  # CanIf Tx L-PDU
-            length = f.length,
-        ))
-    for j, f in enumerate(rx):
-        routes.append(struct(
-            pdu = f.pdu,
-            direction = "rx",
-            src_module = 1,
-            src_module_pdu = j,  # CanIf Rx L-PDU
-            dest_module = 0,
-            dest_module_pdu = j,  # Com Rx I-PDU
-            length = f.length,
-        ))
+    # One route per Frame, in the order of their pdur_src ids (ecu_frames).
+    routes = [struct(
+        pdu = f.pdu,
+        direction = "tx",
+        src_module = 0,
+        src_module_pdu = f.com_ipdu,
+        dest_module = 1,
+        dest_module_pdu = f.canif_pdu,
+        length = f.length,
+    ) for f in tx] + [struct(
+        pdu = f.pdu,
+        direction = "rx",
+        src_module = 1,
+        src_module_pdu = f.canif_pdu,
+        dest_module = 0,
+        dest_module_pdu = f.com_ipdu,
+        length = f.length,
+    ) for f in rx]
+    for n, f in enumerate(tx + rx):
+        if f.pdur_src != n or f.pdur_dest != n:
+            fail("PduR: route %d of `%s` has ids %d/%d (ecu_frames and the route order disagree)" % (n, f.pdu, f.pdur_src, f.pdur_dest))
 
     context = struct(
         dev_error_detect = policy.error_detection,

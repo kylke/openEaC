@@ -24,8 +24,8 @@ def generate(objects):
     # Controller i, its HTH i and its HRH i; its Frames are contiguous (ecu_frames order).
     controllers = []
     for i, c in enumerate(used):
-        tx_ids = [n for n, f in enumerate(tx) if f.controller.name == c.name]
-        rx_ids = [n for n, f in enumerate(rx) if f.controller.name == c.name]
+        tx_ids = [f.canif_pdu for f in tx if f.controller.name == c.name]
+        rx_ids = [f.canif_pdu for f in rx if f.controller.name == c.name]
         controllers.append(struct(
             index = i,
             name = c.name,
@@ -58,15 +58,15 @@ def generate(objects):
             can_id = hex(f.id),
             length = f.length,
             controller = index[f.controller.name],
-            pdur_dest = n,  # PduR destination Pdu of the route to CanIf Tx Pdu n
-        ) for n, f in enumerate(tx)],
+            pdur_dest = f.pdur_dest,  # PduR destination Pdu of the route to this Tx Pdu
+        ) for f in tx],
         rx = [struct(
             name = f.name,
             can_id = hex(f.id),
             length = f.length,
             controller = index[f.controller.name],
-            pdur_src = len(tx) + n,  # PduR source Pdu of the route from CanIf Rx Pdu n
-        ) for n, f in enumerate(rx)],
+            pdur_src = f.pdur_src,  # PduR source Pdu of the route from this Rx Pdu
+        ) for f in rx],
     )
     return {f: (f + ".j2", context) for f in FILES}
 
