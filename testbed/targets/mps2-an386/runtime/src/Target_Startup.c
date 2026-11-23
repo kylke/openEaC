@@ -6,7 +6,7 @@
  * vector table in RAM during StartOS() and points VTOR at it; it reads the
  * initial stack pointer from this table and expects the handlers below to exist.
  */
-#include "Std_Types.h"
+#include "Target.h"
 
 extern uint32 __data_load__;
 extern uint32 __data_start__;
@@ -28,12 +28,22 @@ void DebugMon_Handler(void);
 void PendSV_Handler(void);
 void SysTick_Handler(void);
 
-/* Unexpected exception before or outside the OS: stop here (visible in a debugger). */
+/* Unexpected exception before or outside the OS: says which on the console and
+ * ends the run with status 2, so a Module Test fails at once instead of at its
+ * timeout. It uses no initialized data (it may run before .data and .bss are set
+ * up). A debugger can still stop here: break on Target_DefaultHandler. */
 static void Target_DefaultHandler(void)
 {
-    for (;;)
+    uint32 ipsr;
+    __asm__ volatile("mrs %0, ipsr" : "=r"(ipsr));
+    char text[] = "unexpected exception 0x000\n";
+    for (uint32 i = 0u; i < 3u; i++)
     {
+        uint32 digit  = (ipsr >> (4u * (2u - i))) & 0xFu;
+        text[23u + i] = (char)((digit < 10u) ? ('0' + digit) : ('a' + digit - 10u));
     }
+    Target_ConsoleWrite(text);
+    Target_Exit(2u);
 }
 
 void NMI_Handler(void) __attribute__((weak, alias("Target_DefaultHandler")));

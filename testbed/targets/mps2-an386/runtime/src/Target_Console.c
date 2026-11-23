@@ -10,8 +10,6 @@
 #define TARGET_UART_TX_FULL   (0x1UL)
 #define TARGET_UART_TX_ENABLE (0x1UL)
 
-static boolean Target_ConsoleReady = FALSE;
-
 static void Target_ConsolePut(char c)
 {
     while ((TARGET_UART_STATE & TARGET_UART_TX_FULL) != 0UL)
@@ -22,12 +20,10 @@ static void Target_ConsolePut(char c)
 
 void Target_ConsoleWrite(const char* text)
 {
-    if (Target_ConsoleReady == FALSE)
-    {
-        TARGET_UART_BAUDDIV = 16UL;
-        TARGET_UART_CTRL    = TARGET_UART_TX_ENABLE;
-        Target_ConsoleReady = TRUE;
-    }
+    /* Set up at every call: no state, so it also works before .data and .bss are
+     * initialized (Target_DefaultHandler). */
+    TARGET_UART_BAUDDIV = 16UL;
+    TARGET_UART_CTRL    = TARGET_UART_TX_ENABLE;
     while (*text != '\0')
     {
         if (*text == '\n')
