@@ -116,7 +116,8 @@ static Std_ReturnType CanSim_CobsDecode(const uint8* in, uint8 length, uint8* ou
     while (i < length)
     {
         uint8 code = in[i];
-        if ((code == 0u) || ((uint16)i + code > (uint16)length + 1u))
+        /* The last group ends exactly at length (the delimiter is stripped). */
+        if ((code == 0u) || ((uint16)i + code > (uint16)length))
         {
             return E_NOT_OK;
         }
@@ -149,12 +150,22 @@ static void CanSim_StartTx(void)
     }
 }
 
-static Std_ReturnType CanSim_Queue(const uint8* record, uint8 length, boolean confirm, PduIdType swPduHandle)
+/* A frame record (confirm) gets its time_us here, under the same lock as its place
+ * in the queue, so frames leave in the order of their times (spec section 6). */
+static Std_ReturnType CanSim_Queue(uint8* record, uint8 length, boolean confirm, PduIdType swPduHandle)
 {
     Std_ReturnType result = CAN_BUSY;
     SuspendAllInterrupts();
     if (CanSim_TxCount < CANSIM_TX_DEPTH)
     {
+        if (confirm == TRUE)
+        {
+            uint32 time = CanSim_TimeUs();
+            record[7]   = (uint8)time;
+            record[8]   = (uint8)(time >> 8u);
+            record[9]   = (uint8)(time >> 16u);
+            record[10]  = (uint8)(time >> 24u);
+        }
         CanSim_RecordType* slot = &CanSim_TxQueue[(CanSim_TxHead + CanSim_TxCount) % CANSIM_TX_DEPTH];
         slot->length            = CanSim_CobsEncode(record, length, slot->bytes);
         slot->confirm           = confirm;
@@ -182,7 +193,7 @@ static void CanSim_ChannelInit(void)
     CANSIM_UART_CTRL    = CANSIM_UART_TX_EN | CANSIM_UART_RX_EN | CANSIM_UART_TX_INT | CANSIM_UART_RX_INT;
     ResumeAllInterrupts();
 
-    const uint8 hello[] = {CANSIM_RECORD_HELLO, CANSIM_PROTOCOL_VERSION, CAN_SIM_CONTROLLER};
+    uint8 hello[] = {CANSIM_RECORD_HELLO, CANSIM_PROTOCOL_VERSION, CAN_SIM_CONTROLLER};
     (void)CanSim_Queue(hello, (uint8)sizeof(hello), FALSE, 0u);
 }
 
@@ -220,18 +231,13 @@ static Std_ReturnType CanSim_ChannelWrite(const Can_PduType* PduInfo)
     uint8  record[CANSIM_RECORD_MAX];
     uint32 id    = PduInfo->id & CANSIM_CAN_ID_MASK;
     uint8  flags = ((PduInfo->id & CANSIM_CAN_ID_EXTENDED) != 0u) ? CANSIM_FLAG_EXTENDED : 0u;
-    uint32 time  = CanSim_TimeUs();
     record[0]    = CANSIM_RECORD_FRAME;
     record[1]    = (uint8)id;
     record[2]    = (uint8)(id >> 8u);
     record[3]    = (uint8)(id >> 16u);
     record[4]    = (uint8)(id >> 24u);
     record[5]    = flags;
-    record[6]    = PduInfo->length;
-    record[7]    = (uint8)time;
-    record[8]    = (uint8)(time >> 8u);
-    record[9]    = (uint8)(time >> 16u);
-    record[10]   = (uint8)(time >> 24u);
+    record[6]    = PduInfo->length; /* time_us: CanSim_Queue */
     for (uint8 i = 0u; i < PduInfo->length; i++)
     {
         record[CANSIM_FRAME_HEADER + i] = PduInfo->sdu[i];

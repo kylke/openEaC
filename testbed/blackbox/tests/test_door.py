@@ -108,3 +108,19 @@ def test_lock_request_timeout_repeats_while_nothing_comes(door):
     door.wait_console(r"^LockRequest lost$", timeout=1.0)
     door.wait_console(r"^LockRequest lost$", timeout=1.0)
     door.wait_console(r"^LockRequest lost$", timeout=1.0)
+
+
+def test_a_record_that_lost_its_last_byte_is_dropped(door):
+    """spec/bus-channel.md, vector "last group one byte short": the Door must drop it,
+    not complete it with a byte left over from the record before."""
+    channel = door.channels["Body"]
+    door.wait_console(r"^LockRequest lost$", timeout=1.0)  # running, nothing received yet
+    channel.send(0x200, bytes([0x02, 0x34, 0x12, 0x01]))
+    door.wait_console(r"^LockRequest 2$")
+    channel.sock.sendall(bytes.fromhex("02 01 02 02 01 01 02 04 01 01 01 05 01 34 12 00"))  # LockRequest 1, short
+    # Com reads its Signals in its main function: leave it several periods before
+    # the next frame overwrites the value (a host delay that can only weaken the test).
+    time.sleep(0.2)
+    channel.send(0x200, bytes([0x00, 0x34, 0x12, 0x01]))
+    door.wait_console(r"^LockRequest 0$")
+    assert "LockRequest 1" not in door.console, door.console
