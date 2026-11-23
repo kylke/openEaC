@@ -28,7 +28,7 @@ Learned from `Crc.h` and `Crc.c`; Upstream ships no example Config. The Module G
 
 - The Config is one file, `Crc_Cfg.h`, which also includes `Std_Types.h` (`Crc.h` includes nothing else).
 - Per routine `<x>` (`8`, `8H2F`, `16`, `16ARC`, `32`, `32P4`, `64`): `CRC<x>_ALGORITHM` (`STD_ON`/`STD_OFF`), `CRC<x>_MODE` (one of `CRC_TABLE`, `CRC_RUNTIME`, `CRC_HARDWARE`) and, for a table, `CRC<x>_TABLE_SIZE` (`CRC_TABLE_SIZE_256` or `CRC_TABLE_SIZE_16`). The Config defines these five values too.
-- The method values are not 0: `Crc.c` compares `CRC_RUNTIME == CRC<x>_MODE` also for a routine that is off, where an undefined `CRC<x>_MODE` reads as 0.
+- The method values only need to be distinct: `Crc.c` compares `CRC<x>_MODE` with them only for a routine that is on. The Config also keeps them above 0, so a missing `CRC<x>_MODE`, which `#if` reads as 0, matches none of them.
 - Hardware is not usable: `Crc.c` calls `Crc_CalculateCRC<x>ByHardware` without a prototype anywhere in Upstream, and drops its result, so the routine returns a value that ignores the data.
 
 ## Module Tests

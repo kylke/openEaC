@@ -10,8 +10,8 @@
 #include "Std_Types.h"
 
 /*
- * Methods, the values of CRC<x>_MODE. Not zero: Crc.c also compares the
- * CRC<x>_MODE of a routine that is off, which #if reads as 0.
+ * Methods, the values of CRC<x>_MODE: distinct, which Crc.c's #if needs, and
+ * not zero, so a missing CRC<x>_MODE (0 in #if) matches none of them.
  */
 #define CRC_TABLE    1u
 #define CRC_RUNTIME  2u
