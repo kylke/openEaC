@@ -6,25 +6,28 @@
 #   tools/dev <cmd> [args...]       run one command, e.g. (in testbed/) ../tools/dev ctest --preset module-tests
 # The command runs in the container directory matching the current one (repo root
 # when called from outside the repo). The image is (re)built automatically when
-# tools/container/Containerfile changes.
+# tools/container/Containerfile changes. Needs rootless podman (--userns=keep-id
+# runs the command as the calling user).
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Physical paths on both sides, so a symlinked or differently spelled current
+# directory still maps to the matching container directory.
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+current="$(pwd -P)"
 containerfile="${repo_root}/tools/container/Containerfile"
-engine="${CONTAINER_ENGINE:-podman}"
 
 # Tag the image with a hash of its definition so edits trigger a rebuild.
 tag="$(sha256sum "${containerfile}" | cut -c1-12)"
 image="localhost/openeac-dev:${tag}"
 
-if ! "${engine}" image exists "${image}" 2>/dev/null; then
+if ! podman image exists "${image}" 2>/dev/null; then
     echo "tools/dev: building ${image}" >&2
-    "${engine}" build -t "${image}" -f "${containerfile}" "${repo_root}/tools/container" >&2
+    podman build -t "${image}" -f "${containerfile}" "${repo_root}/tools/container" >&2
 fi
 
 workdir=/work
-case "${PWD}/" in
-    "${repo_root}/"*) workdir="/work/${PWD#"${repo_root}"}" ;;
+case "${current}/" in
+    "${repo_root}/"*) workdir="/work${current#"${repo_root}"}" ;;
 esac
 
 tty_flags=()
@@ -36,7 +39,7 @@ if [ "$#" -eq 0 ]; then
     set -- bash
 fi
 
-exec "${engine}" run --rm "${tty_flags[@]}" \
+exec podman run --rm "${tty_flags[@]}" \
     --userns=keep-id \
     --security-opt label=disable \
     -v "${repo_root}:/work" \
