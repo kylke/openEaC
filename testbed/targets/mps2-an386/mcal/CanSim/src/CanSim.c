@@ -31,6 +31,18 @@
 #define CANSIM_TIMER_VALUE      (*(volatile uint32*)(0x40001004u))
 #define CANSIM_TIMER_TICKS_P_US (25u)
 
+/* CMSDK dual timer, timer 1: free-running 32-bit down-counter at SYSCLK / 256,
+ * started by this driver. TIMER1 wraps every 171 s, this one every 12.2 h: it
+ * tells how many times TIMER1 wrapped between two readings (CanSim_TimeUs). */
+#define CANSIM_COARSE_BASE    (0x40002000u)
+#define CANSIM_COARSE_LOAD    (*(volatile uint32*)(CANSIM_COARSE_BASE + 0x00u))
+#define CANSIM_COARSE_VALUE   (*(volatile uint32*)(CANSIM_COARSE_BASE + 0x04u))
+#define CANSIM_COARSE_CTRL    (*(volatile uint32*)(CANSIM_COARSE_BASE + 0x08u))
+#define CANSIM_COARSE_ENABLE  (0x80u) /* CTRL: enable; free-running, no interrupt */
+#define CANSIM_COARSE_DIV_256 (0x08u) /* CTRL: prescale 256 */
+#define CANSIM_COARSE_32BIT   (0x02u) /* CTRL: 32-bit counter */
+#define CANSIM_COARSE_DIVIDER (256u)
+
 #define CANSIM_PROTOCOL_VERSION     (2u)
 #define CANSIM_RECORD_HELLO         (0x00u)
 #define CANSIM_RECORD_FRAME         (0x01u)
@@ -67,18 +79,30 @@ static boolean CanSim_RxOverflow = FALSE;
 
 static volatile Can_ControllerStateType CanSim_State = CAN_CS_UNINIT;
 
-static uint32 CanSim_TimeLast  = 0u;
-static uint64 CanSim_TimeTicks = 0u;
+static uint32 CanSim_TimeLast       = 0u;
+static uint32 CanSim_TimeCoarseLast = 0u;
+static uint64 CanSim_TimeTicks      = 0u;
 
-/* ECU time in µs since Can_Init. The 32-bit timer wraps every 171 s: frames sent
- * further apart than that lose the wraps in between. */
+/* ECU time in µs since Can_Init. TIMER1 gives the ticks since the last call modulo
+ * 2^32 (171 s); the coarse timer, read alongside, how many times 2^32: the ticks
+ * are the TIMER1 difference plus the multiple of 2^32 nearest to the coarse
+ * estimate, which is off by less than two coarse ticks. Exact for frames sent up
+ * to 12.2 h apart, the coarse timer's own wrap. */
 static uint32 CanSim_TimeUs(void)
 {
     SuspendAllInterrupts();
-    uint32 now = CANSIM_TIMER_VALUE;
-    CanSim_TimeTicks += (uint32)(CanSim_TimeLast - now);
-    CanSim_TimeLast = now;
-    uint64 ticks    = CanSim_TimeTicks;
+    uint32 now       = CANSIM_TIMER_VALUE;
+    uint32 nowCoarse = CANSIM_COARSE_VALUE;
+    uint64 elapsed   = (uint32)(CanSim_TimeLast - now); /* down-counters */
+    uint64 estimate  = (uint64)(uint32)(CanSim_TimeCoarseLast - nowCoarse) * CANSIM_COARSE_DIVIDER;
+    if (estimate > elapsed)
+    {
+        elapsed += ((estimate - elapsed + 0x80000000u) >> 32u) << 32u;
+    }
+    CanSim_TimeTicks += elapsed;
+    CanSim_TimeLast       = now;
+    CanSim_TimeCoarseLast = nowCoarse;
+    uint64 ticks          = CanSim_TimeTicks;
     ResumeAllInterrupts();
     return (uint32)(ticks / CANSIM_TIMER_TICKS_P_US);
 }
@@ -191,16 +215,20 @@ static void CanSim_SendHello(void)
 static void CanSim_ChannelInit(void)
 {
     SuspendAllInterrupts();
-    CanSim_TxHead       = 0u;
-    CanSim_TxCount      = 0u;
-    CanSim_TxActive     = FALSE;
-    CanSim_RxLength     = 0u;
-    CanSim_RxOverflow   = FALSE;
-    CanSim_TimeLast     = CANSIM_TIMER_VALUE;
-    CanSim_TimeTicks    = 0u;
-    CANSIM_UART_BAUDDIV = 16u;
-    CANSIM_UART_INT     = CANSIM_INT_TX | CANSIM_INT_RX;
-    CANSIM_UART_CTRL    = CANSIM_UART_TX_EN | CANSIM_UART_RX_EN | CANSIM_UART_TX_INT | CANSIM_UART_RX_INT;
+    CanSim_TxHead         = 0u;
+    CanSim_TxCount        = 0u;
+    CanSim_TxActive       = FALSE;
+    CanSim_RxLength       = 0u;
+    CanSim_RxOverflow     = FALSE;
+    CANSIM_COARSE_CTRL    = 0u;
+    CANSIM_COARSE_LOAD    = 0xFFFFFFFFu;
+    CANSIM_COARSE_CTRL    = CANSIM_COARSE_ENABLE | CANSIM_COARSE_DIV_256 | CANSIM_COARSE_32BIT;
+    CanSim_TimeLast       = CANSIM_TIMER_VALUE;
+    CanSim_TimeCoarseLast = CANSIM_COARSE_VALUE;
+    CanSim_TimeTicks      = 0u;
+    CANSIM_UART_BAUDDIV   = 16u;
+    CANSIM_UART_INT       = CANSIM_INT_TX | CANSIM_INT_RX;
+    CANSIM_UART_CTRL      = CANSIM_UART_TX_EN | CANSIM_UART_RX_EN | CANSIM_UART_TX_INT | CANSIM_UART_RX_INT;
     ResumeAllInterrupts();
     CanSim_SendHello();
 }
