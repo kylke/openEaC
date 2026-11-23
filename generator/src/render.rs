@@ -139,3 +139,68 @@ pub fn write(files: &Files, dir: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+
+    fn files(entries: &[(&str, &str)]) -> Files {
+        entries.iter().map(|(p, t)| (PathBuf::from(p), (*t).to_string())).collect()
+    }
+
+    #[test]
+    fn check_names_missing_differing_and_extra_files() {
+        let dir = TempDir::new();
+        dir.write("M/same.h", "same");
+        dir.write("M/old.h", "old");
+        dir.write("N/stale.h", "stale");
+        let wanted = files(&[("M/same.h", "same"), ("M/old.h", "new"), ("M/new.h", "new")]);
+        let mut problems = check(&wanted, dir.path()).expect("check");
+        problems.sort();
+        assert_eq!(problems, ["differs: M/old.h", "missing: M/new.h", "not generated: N/stale.h"]);
+    }
+
+    #[test]
+    fn check_of_a_missing_directory_lists_every_file() {
+        let dir = TempDir::new();
+        let problems = check(&files(&[("M/a.h", "a")]), &dir.path().join("none")).expect("check");
+        assert_eq!(problems, ["missing: M/a.h"]);
+    }
+
+    #[test]
+    fn write_keeps_unchanged_files_and_removes_stale_ones() {
+        let dir = TempDir::new();
+        let same = dir.write("M/same.h", "same");
+        dir.write("M/old.h", "old");
+        dir.write("N/stale.h", "stale");
+        let before = std::fs::metadata(&same).and_then(|m| m.modified()).expect("mtime");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        write(&files(&[("M/same.h", "same"), ("M/old.h", "new"), ("M/new.h", "new")]), dir.path()).expect("write");
+        let after = std::fs::metadata(&same).and_then(|m| m.modified()).expect("mtime");
+        assert_eq!(before, after, "an unchanged file is not rewritten");
+        assert_eq!(std::fs::read_to_string(dir.path().join("M/old.h")).expect("read"), "new");
+        assert_eq!(std::fs::read_to_string(dir.path().join("M/new.h")).expect("read"), "new");
+        assert!(!dir.path().join("N").exists(), "a Module directory left empty is removed");
+        assert_eq!(
+            check(&files(&[("M/same.h", "same"), ("M/old.h", "new"), ("M/new.h", "new")]), dir.path()).expect("check"),
+            [] as [std::string::String; 0]
+        );
+    }
+
+    #[test]
+    fn templates_get_sources_and_strict_undefined() {
+        let dir = TempDir::new();
+        dir.write("M/module.toml", "[module]\nname = \"M\"\n");
+        dir.write("M/generator/templates/a.h.j2", "/* {{ sources }} */ {{ n }}\n");
+        dir.write("M/generator/templates/bad.h.j2", "{{ missing }}\n");
+        let module = ModuleInfo::read(&dir.path().join("M")).expect("module.toml");
+        let request = |template: &str| FileRequest { template: template.into(), context: serde_json::json!({"n": 3}) };
+        let ok = BTreeMap::from([("M".to_string(), BTreeMap::from([("a.h".to_string(), request("a.h.j2"))]))]);
+        let rendered = render([&module], &ok, "config.star and target.star").expect("render");
+        assert_eq!(rendered[Path::new("M/a.h")], "/* config.star and target.star */ 3\n");
+        let bad = BTreeMap::from([("M".to_string(), BTreeMap::from([("b.h".to_string(), request("bad.h.j2"))]))]);
+        let message = format!("{:#}", render([&module], &bad, "").expect_err("undefined variable"));
+        assert!(message.contains("Module M: rendering b.h from bad.h.j2"), "{message}");
+    }
+}

@@ -6,6 +6,8 @@
 
 mod engine;
 mod render;
+#[cfg(test)]
+mod testutil;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

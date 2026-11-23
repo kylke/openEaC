@@ -26,7 +26,7 @@ use starlark::values::structs::AllocStruct;
 use starlark::values::{Heap, Value};
 
 /// What kind of file is being evaluated; Domains can restrict built-ins to a role.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
     Target,
     Config,
@@ -108,6 +108,9 @@ pub struct Engine {
     /// First error reported through `error()`, printed instead of a Starlark traceback.
     reported: RefCell<Option<String>>,
     role: Cell<Role>,
+    /// The file run for each role: where an error is located when no Config Source
+    /// frame is on the call stack (inside `_check()` or `generate()`).
+    sources: RefCell<HashMap<Role, String>>,
 }
 
 fn engine<'a>(eval: &Evaluator<'_, 'a, '_>) -> &'a Engine {
@@ -115,16 +118,21 @@ fn engine<'a>(eval: &Evaluator<'_, 'a, '_>) -> &'a Engine {
 }
 
 /// `file:line:col` of the innermost Config Source (or Target Description, or test)
-/// frame on the call stack: where the user wrote the call.
+/// frame on the call stack: where the user wrote the call. With none (the engine
+/// called a Domain's `_check()` or a Module Generator's `generate()`), the file run
+/// for the current role.
 fn user_location(eval: &Evaluator) -> String {
-    let library = engine(eval).library_files.borrow();
+    let engine = engine(eval);
+    let library = engine.library_files.borrow();
     eval.call_stack()
         .frames
         .iter()
         .rev()
         .filter_map(|f| f.location.as_ref())
         .find(|l| !library.contains(l.filename()))
-        .map_or_else(|| "<generator>".into(), ToString::to_string)
+        .map(ToString::to_string)
+        .or_else(|| engine.sources.borrow().get(&engine.role.get()).cloned())
+        .unwrap_or_else(|| "<generator>".into())
 }
 
 fn report(eval: &Evaluator, message: String) -> anyhow::Error {
@@ -332,6 +340,7 @@ impl Engine {
             objects: RefCell::default(),
             reported: RefCell::default(),
             role: Cell::new(Role::Config),
+            sources: RefCell::default(),
         };
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(domains_root)
             .with_context(|| format!("reading {}", domains_root.display()))?
@@ -416,6 +425,7 @@ impl Engine {
     /// Runs a Target Description (role `target`) or a Config Source (role `config`).
     pub fn run_file(&self, path: &Path, role: Role) -> Result<()> {
         self.role.set(role);
+        self.sources.borrow_mut().insert(role, path.display().to_string());
         self.eval_user_file(path).map(|_| ())
     }
 
@@ -488,6 +498,7 @@ impl Engine {
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         let loader = UserLoader { engine: self, dir };
         self.role.set(Role::Test);
+        self.sources.borrow_mut().insert(Role::Test, path.display().to_string());
         Module::with_temp_heap(|env| -> Result<Vec<String>> {
             self.with_domain_builtins(&env);
             let mut eval = Evaluator::new(&env);
@@ -527,4 +538,131 @@ fn parse_files(module: &str, value: serde_json::Value) -> Result<BTreeMap<String
             _ => bail!("Module Generator {module}: {file}: expected (template, context)"),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+
+    /// A Domain with a `thing(name, n)` built-in whose `_check` refuses n < 0, and a
+    /// Module `M` whose generator renders one file and fails on request.
+    fn world(dir: &TempDir) -> Engine {
+        dir.write(
+            "domains/things/domain.star",
+            r#"
+def thing(name, n = 0):
+    declare("thing", name = name, n = n)
+
+def _check(objects):
+    for t in objects.get("thing", []):
+        if t.n < 0:
+            error(t, "thing `%s`: n must not be negative" % t.name)
+"#,
+        );
+        dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
+        dir.write(
+            "modules/M/generator/module.star",
+            r#"
+def generate(objects):
+    things = objects.get("thing", [])
+    for t in things:
+        if t.name == "fail":
+            error(None, "M cannot generate `fail`")
+    return {"M_Cfg.h": ("M_Cfg.h.j2", {"count": len(things), "big": hex(things[0].n) if things else ""})}
+"#,
+        );
+        let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
+        Engine::new(&dir.path().join("domains"), vec![module]).expect("engine")
+    }
+
+    fn error_of<T>(result: Result<T>) -> String {
+        match result {
+            Ok(_) => panic!("expected an error"),
+            Err(e) => format!("{e:#}"),
+        }
+    }
+
+    #[test]
+    fn objects_are_located_at_the_config_source_line_not_the_domain() {
+        let dir = TempDir::new();
+        let engine = world(&dir);
+        let config = dir.write("config.star", "\nthing(name = \"a\", n = -1)\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        let message = error_of(engine.generate());
+        assert!(message.starts_with(&format!("{}:2:", config.display())), "{message}");
+        assert!(message.contains("thing `a`: n must not be negative"), "{message}");
+    }
+
+    #[test]
+    fn errors_of_a_module_generator_fall_back_to_the_config_source() {
+        let dir = TempDir::new();
+        let engine = world(&dir);
+        let config = dir.write("config.star", "thing(name = \"fail\")\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        let message = error_of(engine.generate());
+        assert_eq!(message, format!("{}: M cannot generate `fail`", config.display()));
+    }
+
+    #[test]
+    fn hex_takes_64_bit_values() {
+        let dir = TempDir::new();
+        let engine = world(&dir);
+        let config = dir.write("config.star", "thing(name = \"a\", n = 0x18daf11012345678)\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        let files = engine.generate().expect("generates");
+        assert_eq!(files["M"]["M_Cfg.h"].context["big"], "0x18daf11012345678");
+    }
+
+    #[test]
+    fn hex_refuses_negatives_and_non_integers() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "def h(v):\n    return hex(v)\n");
+        let engine = Engine::new(&dir.path().join("domains"), vec![]).expect("engine");
+        for (value, shown) in [("-1", "-1"), ("\"16\"", "\"16\""), ("1.5", "1.5")] {
+            let config = dir.write("config.star", &format!("h({value})\n"));
+            let message = error_of(engine.run_file(&config, Role::Config));
+            assert!(message.contains(&format!("hex() needs a non-negative integer, got {shown}")), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_module_generator_loads_only_its_depends() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "");
+        dir.write("modules/A/module.toml", "[module]\nname = \"A\"\n");
+        dir.write("modules/A/generator/module.star", "load(\"@B\", \"x\")\ndef generate(objects):\n    return {}\n");
+        dir.write("modules/B/module.toml", "[module]\nname = \"B\"\n");
+        dir.write("modules/B/generator/module.star", "x = 1\ndef generate(objects):\n    return {}\n");
+        let modules = ["A", "B"].map(|m| ModuleInfo::read(&dir.path().join("modules").join(m)).expect("module.toml"));
+        let engine = Engine::new(&dir.path().join("domains"), modules.to_vec()).expect("engine");
+        let message = error_of(engine.generate());
+        assert!(message.contains("cannot load @B: not in `depends` of its module.toml"), "{message}");
+    }
+
+    #[test]
+    fn two_modules_of_the_same_name_are_refused() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "");
+        dir.write("one/module.toml", "[module]\nname = \"M\"\n");
+        dir.write("two/module.toml", "[module]\nname = \"M\"\n");
+        let modules = ["one", "two"].map(|d| ModuleInfo::read(&dir.path().join(d)).expect("module.toml"));
+        let message = error_of(Engine::new(&dir.path().join("domains"), modules.to_vec()));
+        assert!(message.starts_with("Module M is declared twice"), "{message}");
+    }
+
+    #[test]
+    fn generate_results_must_be_files_of_template_and_context() {
+        let cases = [
+            (serde_json::json!([]), "generate() must return a dict"),
+            (serde_json::json!({"a.h": "a.h.j2"}), "a.h: expected (template, context)"),
+            (serde_json::json!({"a.h": [1, {}]}), "a.h: template name must be a string"),
+        ];
+        for (value, expected) in cases {
+            let message = error_of(parse_files("M", value));
+            assert!(message.contains(expected), "{message}");
+        }
+        let files = parse_files("M", serde_json::json!({"a.h": ["a.h.j2", {"x": 1}]})).expect("valid");
+        assert_eq!(files["a.h"].template, "a.h.j2");
+    }
 }

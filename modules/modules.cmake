@@ -40,12 +40,22 @@ add_custom_command(
     OUTPUT "${CMAKE_BINARY_DIR}/eac-config.stamp"
     COMMAND "${EAC_CARGO}" build --quiet --locked
         --manifest-path "${EAC_GENERATOR_DIR}/Cargo.toml" --target-dir "${EAC_GENERATOR_TARGET_DIR}"
+    COMMAND "${EAC_CARGO}" test --no-run --quiet --locked
+        --manifest-path "${EAC_GENERATOR_DIR}/Cargo.toml" --target-dir "${EAC_GENERATOR_TARGET_DIR}"
     COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_BINARY_DIR}/eac-config.stamp"
     DEPENDS ${_eac_generator_sources} "${EAC_GENERATOR_DIR}/Cargo.toml" "${EAC_GENERATOR_DIR}/Cargo.lock"
     BYPRODUCTS "${EAC_CONFIG_GENERATOR}"
     USES_TERMINAL
     COMMENT "Building the Config Generator (eac-config)")
 add_custom_target(eac-config ALL DEPENDS "${CMAKE_BINARY_DIR}/eac-config.stamp")
+
+# eac_add_generator_unit_tests(): the Config Generator's own Rust tests (built with it).
+function(eac_add_generator_unit_tests)
+    add_test(NAME generator-unit-tests
+        COMMAND "${EAC_CARGO}" test --quiet --locked
+            --manifest-path "${EAC_GENERATOR_DIR}/Cargo.toml" --target-dir "${EAC_GENERATOR_TARGET_DIR}")
+    set_tests_properties(generator-unit-tests PROPERTIES TIMEOUT 60 LABELS "generator")
+endfunction()
 
 # eac_module(<Name>
 #     [SOURCES <file...>]    Module sources, relative to the Module directory (globs allowed)
@@ -235,8 +245,10 @@ function(eac_module_generator_args out)
     set(${out} ${args} PARENT_SCOPE)
 endfunction()
 
-# eac_add_generator_tests(): one test per Domain and per Module Generator with tests/*.star.
+# eac_add_generator_tests(): the Config Generator's unit tests, and one test per
+# Domain and per Module Generator with tests/*.star.
 function(eac_add_generator_tests)
+    eac_add_generator_unit_tests()
     file(GLOB domain_dirs LIST_DIRECTORIES true "${EAC_DOMAINS_DIR}/*")
     foreach(dir IN LISTS domain_dirs)
         cmake_path(GET dir FILENAME name)
