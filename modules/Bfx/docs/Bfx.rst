@@ -87,7 +87,7 @@ Bfx在架构上属于AUTOSAR静态库代码。
 
 Architecturally, Bfx belongs to AUTOSAR static library code.
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/Bfx/CP产品架构图-R23V3.0版本_Bfx.png
+.. figure:: images/CP产品架构图-R23V3.0版本_Bfx.png
    :alt: Bfx架构图(Bfx Architecture Diagram)
    :name: fig_Bfx_architecture
    :align: center

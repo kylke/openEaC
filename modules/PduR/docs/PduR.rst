@@ -157,7 +157,7 @@ PduR模块主要为通信接口模块(如CanIf)，传输协议模块(如CanTp)�
 
 The PduR module provides PDU-based routing services for communication interface modules (e.g., CanIf), transport protocol modules (e.g., CanTp), diagnostic service modules (e.g., Dcm), communication service modules (e.g., Com, LdCom), as well as modules such as IpduM and SecOc. The PduR module implements PDU-based reception routing (PDU from CanIf→PduR→Com), transmission routing (Com→PduR→CanIf), and gateway routing (CanIf→PduR→CanIf).
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduR在Autosar中的位置.png
+.. figure:: images/PduR在Autosar中的位置.png
    :alt: PduR模块层次图
    :name: PduR_module_hierarchy
    :align: center
@@ -829,7 +829,7 @@ PduRGeneral配置(PduRGeneral Configuration)
 
 *Applicable scenarios: Module-level general parameters, required for all scenarios.*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRGeneral.png
+.. figure:: images/PduRGeneral.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduR_general_configuration
    :align: center
@@ -881,7 +881,7 @@ PduRBswModules配置(PduRBswModules Configuration)
 
 *Applicable scenarios: Defines PduR interaction interfaces with upper/lower modules; required for all scenarios.*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRBswModules.png
+.. figure:: images/PduRBswModules.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRBswModules
    :align: center
@@ -1021,7 +1021,7 @@ PduRRoutingPaths配置(PduRRoutingPaths Configuration)
 
 *Applicable scenarios: Routing capacity limits; required for all scenarios.*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRRoutingPaths.png
+.. figure:: images/PduRRoutingPaths.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRRoutingPaths
    :align: center
@@ -1068,7 +1068,7 @@ PduRRoutingPathGroup配置(Configuration of PduRRoutingPathGroup)
 
 *Applicable scenarios: Routing Control.*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRRoutingPathGroup.png
+.. figure:: images/PduRRoutingPathGroup.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRRoutingPathGroup
    :align: center
@@ -1109,7 +1109,7 @@ PduRRoutingPath配置(Configuration of PduRRoutingPath)
 
 *Applicable scenarios: All scenarios (Transmit/Receive/Gateway/Routing Control).*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRRoutingPath.png
+.. figure:: images/PduRRoutingPath.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRRoutingPath
    :align: center
@@ -1180,7 +1180,7 @@ PduRDefaultValueElement配置(Configuration of PduRDefaultValueElement)
 
 *Applicable scenarios: IF Gateway (PDUR_TRIGGERTRANSMIT).*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRDefaultValueElement.png
+.. figure:: images/PduRDefaultValueElement.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRDefaultValueElement
    :align: center
@@ -1221,7 +1221,7 @@ PduRSrcPdu配置(Configuration of PduRSrcPdu)
 
 *Applicable scenarios: All scenarios (Transmit/Receive/Gateway).*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRSrcPdu.png
+.. figure:: images/PduRSrcPdu.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRSrcPdu
    :align: center
@@ -1274,7 +1274,7 @@ PduRDestPdu配置(Configuration of PduRDestPdu)
 
 *Applicable scenarios: All scenarios (Transmit/Receive/Gateway).*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRDestPdu.png
+.. figure:: images/PduRDestPdu.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRDestPdu
    :align: center
@@ -1327,7 +1327,7 @@ PduRBuffer配置(Configuration of PduRBuffer)
 
 *Applicable scenarios: Gateway routing and TP Receive.*
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRBuffer.png
+.. figure:: images/PduRBuffer.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRBuffer
    :align: center
@@ -1356,7 +1356,7 @@ PduRBuffer配置(Configuration of PduRBuffer)
 PduRDemEventParameterRefs配置(Configuration of PduRDemEventParameterRefs)
 ----------------------------------------------------------------------------------
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/PduR/PduRDemEventParameterRefs.png
+.. figure:: images/PduRDemEventParameterRefs.png
    :alt: fig_模块配置图(fig_Module Configuration Diagram)
    :name: PduRDemEventParameterRefs
    :align: center
