@@ -6,8 +6,10 @@
 # Reads the Communication Domain through PduR's ecu_frames: the PDU of each Frame
 # the ECU sends is a Tx I-PDU, of each Frame it receives an Rx I-PDU, with the
 # same ids as in PduR and CanIf. Signal timeouts are those of the ECU's receivers
-# in the network; receive() adds the software's notifications and reaction. Signals are numbered per direction, Frame by Frame. One Rx
-# and one Tx main function, one Rx and one Tx I-PDU group, one partition.
+# in the network; receive() adds the software's notifications and reaction.
+#
+# Signals are numbered per direction, Frame by Frame. One Rx and one Tx main
+# function, one Rx and one Tx I-PDU group, one partition.
 
 load("@PduR", "ecu_frames")
 
@@ -75,8 +77,8 @@ def _pack(f, values):
     return data
 
 def _cycles(obj, what, ms, period):
-    if ms % period != 0:
-        error(obj, "%s (%d ms) is not a multiple of the main function period (%d ms)" % (what, ms, period))
+    """ms in main function periods. The Communication Domain's _check guarantees
+    that ms is a positive multiple of the period; the 16-bit limit is Com's."""
     n = ms // period
     if n > 0xFFFF:
         error(obj, "%s (%d ms) is more than 65535 main function periods" % (what, ms))
