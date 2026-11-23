@@ -175,12 +175,14 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
     }
 
     /// `"target"`, `"config"` or `"test"`: what kind of file is being evaluated.
+    #[allow(clippy::unnecessary_wraps)] // the form #[starlark_module] expects
     fn source_role(eval: &mut Evaluator) -> anyhow::Result<String> {
         Ok(engine(eval).role.get().name().to_string())
     }
 
     /// Names of the configured Modules (those with a Module Generator) in this run,
     /// sorted: lets a Module Generator derive settings from its neighbours.
+    #[allow(clippy::unnecessary_wraps)] // the form #[starlark_module] expects
     fn modules(eval: &mut Evaluator) -> anyhow::Result<Vec<String>> {
         Ok(engine(eval).modules.keys().cloned().collect())
     }
@@ -197,6 +199,7 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
 
     /// Whether `name` is a C identifier (letters, digits, `_`; not starting with a
     /// digit), the form of every name a Config turns into a symbol.
+    #[allow(clippy::unnecessary_wraps)] // the form #[starlark_module] expects
     fn is_c_identifier(#[starlark(require = pos)] name: &str) -> anyhow::Result<bool> {
         let mut chars = name.chars();
         let first_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
@@ -306,6 +309,13 @@ impl FileLoader for ModuleLoader<'_> {
 impl Engine {
     /// Loads every Domain under `domains_root` (sorted by name) and the given Modules.
     pub fn new(domains_root: &Path, modules: Vec<ModuleInfo>) -> Result<Self> {
+        let mut by_name = BTreeMap::new();
+        for m in modules {
+            if let Some(other) = by_name.get(&m.name).map(|o: &ModuleInfo| o.dir.clone()) {
+                bail!("Module {} is declared twice: {} and {}", m.name, other.display(), m.dir.display());
+            }
+            by_name.insert(m.name.clone(), m);
+        }
         let lib_globals = GlobalsBuilder::extended_by(&[LibraryExtension::StructType, LibraryExtension::Typing])
             .with(lib_natives)
             .build();
@@ -317,7 +327,7 @@ impl Engine {
             test_globals,
             domains: Vec::new(),
             library_files: RefCell::default(),
-            modules: modules.into_iter().map(|m| (m.name.clone(), m)).collect(),
+            modules: by_name,
             module_cache: RefCell::default(),
             objects: RefCell::default(),
             reported: RefCell::default(),
@@ -349,7 +359,7 @@ impl Engine {
                 if let Some(loader) = &loader {
                     eval.set_loader(loader);
                 }
-                eval.eval_module(ast, &self.lib_globals).map_err(|e| self.error(e))?;
+                eval.eval_module(ast, &self.lib_globals).map_err(|e| self.error(&e))?;
             }
             env.freeze().map_err(|e| anyhow!("{e:?}"))
         })?;
@@ -368,7 +378,7 @@ impl Engine {
     }
 
     /// A Starlark error, or the clean message reported through `error()`.
-    fn error(&self, e: starlark::Error) -> anyhow::Error {
+    fn error(&self, e: &starlark::Error) -> anyhow::Error {
         match self.reported.borrow().as_ref() {
             Some(message) => anyhow!("{message}"),
             None => anyhow!("{e}"),
@@ -392,10 +402,15 @@ impl Engine {
                 let mut eval = Evaluator::new(&env);
                 eval.extra = Some(self);
                 eval.set_loader(&loader);
-                eval.eval_module(ast, &self.user_globals).map_err(|e| self.error(e))?;
+                eval.eval_module(ast, &self.user_globals).map_err(|e| self.error(&e))?;
             }
             env.freeze().map_err(|e| anyhow!("{e:?}"))
         })
+    }
+
+    /// The Modules of this run, sorted by name.
+    pub fn modules(&self) -> impl Iterator<Item = &ModuleInfo> {
+        self.modules.values()
     }
 
     /// Runs a Target Description (role `target`) or a Config Source (role `config`).
@@ -421,12 +436,14 @@ impl Engine {
     fn call_with_objects(&self, function: &starlark::values::OwnedFrozenValue) -> Result<serde_json::Value> {
         Module::with_temp_heap(|env| {
             // SAFETY: the value is kept alive by `env`'s frozen heap (add_reference),
-            // and `env` outlives every use of it below.
+            // and `env` outlives every use of it below. The safe `owned_value` cannot
+            // be used here: it ties the value to a borrow of `env`, while
+            // `Evaluator::new(&env)` needs it for the whole lifetime of `env`'s heap.
             let function = unsafe { function.owned_frozen_value(env.frozen_heap()) }.to_value();
             let objects = self.objects_value(env.heap());
             let mut eval = Evaluator::new(&env);
             eval.extra = Some(self);
-            let result = eval.eval_function(function, &[objects], &[]).map_err(|e| self.error(e))?;
+            let result = eval.eval_function(function, &[objects], &[]).map_err(|e| self.error(&e))?;
             result.to_json_value()
         })
     }
@@ -476,7 +493,7 @@ impl Engine {
             let mut eval = Evaluator::new(&env);
             eval.extra = Some(self);
             eval.set_loader(&loader);
-            eval.eval_module(ast, &self.test_globals).map_err(|e| self.error(e))?;
+            eval.eval_module(ast, &self.test_globals).map_err(|e| self.error(&e))?;
             let mut names: Vec<String> =
                 env.names().map(|n| n.as_str().to_string()).filter(|n| n.starts_with("test_")).collect();
             names.sort();
@@ -485,7 +502,7 @@ impl Engine {
                 self.reported.borrow_mut().take();
                 let test = env.get(name).expect("listed name exists");
                 eval.eval_function(test, &[], &[])
-                    .map_err(|e| self.error(e))
+                    .map_err(|e| self.error(&e))
                     .with_context(|| format!("{}: {name}", path.display()))?;
             }
             Ok(names)

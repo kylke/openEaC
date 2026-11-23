@@ -49,24 +49,23 @@ fn file_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn engine(args: &Args) -> Result<(Engine, Vec<ModuleInfo>)> {
+fn engine(args: &Args) -> Result<Engine> {
     let Some(domains) = &args.domains else { bail!("--domains is required\n{USAGE}") };
     let modules = args.modules.iter().map(|d| ModuleInfo::read(d)).collect::<Result<Vec<_>>>()?;
-    Ok((Engine::new(domains, modules.clone())?, modules))
+    Engine::new(domains, modules)
 }
 
 fn generate(args: &Args) -> Result<ExitCode> {
     let (Some(target), [config, out_dir]) = (&args.target, args.positional.as_slice()) else {
         bail!("{USAGE}");
     };
-    let (engine, mut modules) = engine(args)?;
-    modules.sort_by(|a, b| a.name.cmp(&b.name));
+    let engine = engine(args)?;
     engine.run_file(target, Role::Target)?;
     engine.run_file(config, Role::Config)?;
     let requests = engine.generate()?;
     // File names only: the output must not depend on where the generator runs from.
     let sources = format!("{} and {}", file_name(config), file_name(target));
-    let files = render::render(&modules, &requests, &sources)?;
+    let files = render::render(engine.modules(), &requests, &sources)?;
     if args.check {
         let problems = render::check(&files, out_dir)?;
         if !problems.is_empty() {
@@ -89,7 +88,7 @@ fn test(args: &Args) -> Result<ExitCode> {
     let mut count = 0;
     for file in &args.positional {
         // A fresh engine per file: test files do not share state.
-        let (engine, _) = engine(args)?;
+        let engine = engine(args)?;
         let names = engine.run_test_file(file)?;
         count += names.len();
     }

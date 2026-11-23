@@ -15,12 +15,12 @@ use crate::engine::{FileRequest, ModuleInfo};
 pub type Files = BTreeMap<PathBuf, String>;
 
 /// `{{ name | ljust(width) }}`: pads to a column width.
-fn ljust(s: String, width: usize) -> String {
+fn ljust(s: &str, width: usize) -> String {
     format!("{s:width$}")
 }
 
 /// `{{ objects | name_width }}`: length of the longest `.name`, to align columns.
-fn name_width(objects: Value) -> Result<usize, minijinja::Error> {
+fn name_width(objects: &Value) -> Result<usize, minijinja::Error> {
     let mut width = 0;
     for o in objects.try_iter()? {
         width = width.max(o.get_attr("name")?.as_str().map_or(0, str::len));
@@ -60,8 +60,8 @@ fn template_value(v: &serde_json::Value) -> Value {
 }
 
 /// Renders every Module's files. `sources` names the input files in every header.
-pub fn render(
-    modules: &[ModuleInfo],
+pub fn render<'a>(
+    modules: impl IntoIterator<Item = &'a ModuleInfo>,
     requests: &BTreeMap<String, BTreeMap<String, FileRequest>>,
     sources: &str,
 ) -> Result<Files> {
