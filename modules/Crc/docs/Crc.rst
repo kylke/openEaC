@@ -140,7 +140,7 @@ CRCL在架构上属于AUTOSAR静态库代码，为同样属于静态库代码的
 
 Architecturally, CRCL belongs to AUTOSAR static library code and is designed to safeguard security data for the E2EL module, which also belongs to the static library code category.
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/Crc/Crc在AUTOSAR中的位置.png
+.. figure:: images/Crc在AUTOSAR中的位置.png
    :alt: CRC架构图(CRC Architecture Diagram)
    :name: fig_CRC_architecture
    :align: center
@@ -402,7 +402,7 @@ TableSize64
 
 Table size used in look-up table method; optional values include CRC64_TABLE_SIZE_256 and CRC64_TABLE_SIZE_16
 
-.. figure:: /_static/参考手册(Module_Reference_Manual)/Crc/CRC容器配置图.png
+.. figure:: images/CRC容器配置图.png
    :alt: CRC容器配置图 (CRC Container Configuration Diagram)
    :name: fig_event-handler
    :align: center

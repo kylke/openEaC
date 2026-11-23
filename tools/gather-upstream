@@ -15,6 +15,9 @@ modules/<Module>/module.toml lists what to copy:
     docs = "Os"                          # optional: folder name in the Module Reference Manual
 
 This script is the only writer of impl/ and docs/ of an Upstream Module: never edit them.
+The one change it makes on the way: the manual's image links, absolute paths into
+Sphinx's _static/ tree, are pointed at the copies in docs/images/ so they render
+where the docs now sit (see relink_images).
 """
 
 import argparse
@@ -63,6 +66,13 @@ def tree(repo: Path, rev: str, path: str) -> dict[Path, bytes]:
     return files
 
 
+def relink_images(text: bytes, docs: str) -> bytes:
+    """The manual's .rst files name images by their path in the docs/ source tree
+    (`/_static/<manual>/<Module>/x.png`); the copies sit next to them in images/."""
+    prefix = "/" + MANUAL_IMAGES.removeprefix("source/") + "/" + docs + "/"
+    return text.replace(prefix.encode(), b"images/")
+
+
 def expected(module: str) -> dict[Path, bytes]:
     """Destination path -> contents, for one Module."""
     manifest = tomllib.loads((MODULES / module / "module.toml").read_text(encoding="utf-8"))
@@ -81,6 +91,8 @@ def expected(module: str) -> dict[Path, bytes]:
         found = tree(repo, rev, path)
         if not found and not path.startswith(MANUAL_IMAGES):
             sys.exit(f"gather-upstream: {module}: {repo.name}/{path} is empty or missing at {rev}")
+        if path.startswith(MANUAL + "/"):
+            found = {rel: relink_images(data, docs) if rel.suffix == ".rst" else data for rel, data in found.items()}
         result.update({dst / rel: data for rel, data in found.items()})
     return result
 
