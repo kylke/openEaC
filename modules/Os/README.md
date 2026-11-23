@@ -7,6 +7,39 @@ EasyXMen's OS kernel (`impl/RTOS/Kernel`, `impl/RTOS/Extend`) and the Ports the 
 - Category-2 ISRs are derived, not declared (adr/0008): for each CAN controller the Application's ECU is connected to (`implements(buses)`) whose Target Description gives interrupts (`can_controller(rx_irq, tx_irq, isr_priority)`), and when the Application has CanIf (`uses = ["CanIf"]`: the driver is compiled with it), the Config installs `Can_<controller>_Rx` and `Can_<controller>_Tx`, whose bodies call the driver's `Can_<controller>_RxInterrupt()` and `Can_<controller>_TxInterrupt()`. An `isr()` built-in for application interrupts is not supported yet.
 - A Target provides `eac::target_os` with the `EAC_OS_PORT` and `EAC_OS_OWN_SOURCES` (MCU Layer) properties; the project provides `eac::integration` (`Os_MemMap.h`, `Os_Arti.h`, `Ioc.h`).
 
+## AUTOSAR features (adr/0006)
+
+Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_OS`, chapter 10: how each configuration container is reached from the Config Source. Single core, scalability class 1, no OS-Applications.
+
+| AUTOSAR container / parameter | Here | How |
+|---|---|---|
+| `OsTask`: `OsTaskPriority`, `OsTaskAutostart`, `OsTaskEventRef` | declared | `task(name, priority, autostart, events)`; a task with events is an extended task |
+| `OsTask`: stack size (implementation-specific) | declared | `task(stack_size)`, a positive multiple of 8 bytes |
+| `OsTask/OsTaskActivation` | derived | 1 for every task |
+| `OsTask/OsTaskSchedule` | derived | `FULL` (preemptive) for every task |
+| `OsTask/OsTaskAutostart/OsTaskAppModeRef`, `OsAppMode` | derived | one application mode, `OSDEFAULTAPPMODE` |
+| `OsTask/OsTaskResourceRef`, `OsResource` | not supported yet | no `resource()` built-in; `GetResource`/`ReleaseResource` have no resources to take |
+| `OsEvent/OsEventMask` | derived | one bit per event name, from the tasks' `events`; at most 32 |
+| `OsAlarm`, `OsAlarmActivateTask`, `OsAlarmSetEvent` | declared | `alarm(name, activate)` or `alarm(name, set_event, task)` |
+| `OsAlarm/OsAlarmCallback`, `OsAlarmIncrementCounter` | not supported yet | |
+| `OsAlarm/OsAlarmAutostart` | not supported yet | alarms are started by the application (`SetRelAlarm`, `SetAbsAlarm`) |
+| `OsCounter` | derived | the system counter `SystemTimer_Core0`; the only counter alarms can use |
+| `OsCounter/OsSecondsPerTick`, `OsDriver` (hardware counter) | declared | `os(tick_us)`, on the Target's system timer (`target(system_timer_irq, system_timer_clock_hz)`) |
+| `OsCounter`: software counters (`IncrementCounter`) | not supported yet | |
+| `OsIsr` (category 2) | derived | the system timer ISR, and the CAN controllers' ISRs (see above) |
+| `OsIsr` for application interrupts, category 1 | not supported yet | no `isr()` built-in |
+| `OsOS/OsHooks`: `OsStartupHook`, `OsShutdownHook`, `OsErrorHook`, `OsPreTaskHook`, `OsPostTaskHook` | declared | `os(startup_hook, shutdown_hook, error_hook, pretask_hook, posttask_hook)` |
+| `OsOS/OsHooks/OsProtectionHook` | not supported yet | needs scalability class 2 or more |
+| `OsOS/OsStatus` | derived | `EXTENDED` (every service checks its arguments) |
+| `OsOS/OsUseGetServiceId`, `OsUseParameterAccess` | derived | on, so an error hook can tell which service failed and with which arguments |
+| `OsOS/OsUseResScheduler` | not supported yet | no resources |
+| `OsOS/OsStackMonitoring` | not supported yet | off |
+| `OsOS/OsNumberOfCores`, `OsSpinlock` | not supported yet | one core |
+| `OsOS/OsScalabilityClass` | derived | SC1 |
+| `OsScheduleTable` | not supported yet | |
+| `OsApplication`, `OsTimingProtection`, `OsPeripheralArea`, memory protection | not supported yet | scalability classes 2 to 4 |
+| `OsIoc` | not supported yet | `Ioc.h` is empty Integration Glue |
+
 ## Module Tests
 
 In `tests/` (adr/0010), run on each Target since they exercise its Port and MCU Layer:
