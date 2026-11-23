@@ -67,9 +67,9 @@ function(eac_add_application name)
             COMMAND ${generate}
             USES_TERMINAL
             COMMENT "Generating the ${name} Config from ${ARG_CONFIG_SOURCE}")
+        add_dependencies(config-${name} eac-config)
         add_test(NAME config-${name}-up-to-date COMMAND ${generate} --check)
-        # The first run builds the Config Generator.
-        set_tests_properties(config-${name}-up-to-date PROPERTIES TIMEOUT 900 LABELS "config")
+        set_tests_properties(config-${name}-up-to-date PROPERTIES TIMEOUT 60 LABELS "config")
     endif()
 
     set_property(GLOBAL PROPERTY EAC_APPLICATION_${name}_MODULE_TEST ${ARG_MODULE_TEST})

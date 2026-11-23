@@ -22,8 +22,30 @@ cmake_path(NORMAL_PATH EAC_DOMAINS_DIR)
 # Upstream code inside Modules: warnings shown, never errors (it is not ours to fix).
 set(EAC_MODULE_UPSTREAM_OPTIONS -Wall -Wno-error)
 
-# Config Generator, run through cargo so it is rebuilt when changed.
-set(EAC_CONFIG_GENERATOR cargo run --quiet --manifest-path "${EAC_MODULES_DIR}/../generator/Cargo.toml" --)
+# Config Generator: built by the target eac-config (part of every build), then
+# run directly. Its cargo build tree is CARGO_TARGET_DIR (set by the dev
+# container), or build/generator at the repository root.
+set(EAC_GENERATOR_DIR "${EAC_MODULES_DIR}/../generator")
+cmake_path(NORMAL_PATH EAC_GENERATOR_DIR)
+if(DEFINED ENV{CARGO_TARGET_DIR})
+    set(EAC_GENERATOR_TARGET_DIR "$ENV{CARGO_TARGET_DIR}")
+else()
+    set(EAC_GENERATOR_TARGET_DIR "${EAC_GENERATOR_DIR}/../build/generator")
+    cmake_path(NORMAL_PATH EAC_GENERATOR_TARGET_DIR)
+endif()
+set(EAC_CONFIG_GENERATOR "${EAC_GENERATOR_TARGET_DIR}/debug/eac-config")
+find_program(EAC_CARGO cargo REQUIRED)
+file(GLOB_RECURSE _eac_generator_sources CONFIGURE_DEPENDS "${EAC_GENERATOR_DIR}/src/*.rs")
+add_custom_command(
+    OUTPUT "${CMAKE_BINARY_DIR}/eac-config.stamp"
+    COMMAND "${EAC_CARGO}" build --quiet --locked
+        --manifest-path "${EAC_GENERATOR_DIR}/Cargo.toml" --target-dir "${EAC_GENERATOR_TARGET_DIR}"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_BINARY_DIR}/eac-config.stamp"
+    DEPENDS ${_eac_generator_sources} "${EAC_GENERATOR_DIR}/Cargo.toml" "${EAC_GENERATOR_DIR}/Cargo.lock"
+    BYPRODUCTS "${EAC_CONFIG_GENERATOR}"
+    USES_TERMINAL
+    COMMENT "Building the Config Generator (eac-config)")
+add_custom_target(eac-config ALL DEPENDS "${CMAKE_BINARY_DIR}/eac-config.stamp")
 
 # eac_module(<Name>
 #     [SOURCES <file...>]    Module sources, relative to the Module directory (globs allowed)
@@ -232,7 +254,7 @@ function(_eac_add_generator_test test dir)
     file(GLOB tests CONFIGURE_DEPENDS "${dir}/*.star")
     if(tests)
         add_test(NAME ${test} COMMAND ${EAC_CONFIG_GENERATOR} test --domains "${EAC_DOMAINS_DIR}" ${ARGN} ${tests})
-        set_tests_properties(${test} PROPERTIES TIMEOUT 900 LABELS "generator")
+        set_tests_properties(${test} PROPERTIES TIMEOUT 60 LABELS "generator")
     endif()
 endfunction()
 
