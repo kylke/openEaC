@@ -11,7 +11,8 @@ target(
 
 # The simulated CAN controller (mcal/CanSim, Can.h): one controller, its bus a Bus
 # Channel on CMSDK UART1 (adr/0008), which runs in the UART's interrupts, above the
-# system timer.
+# system timer. Can.h repeats id and the hardware objects, CanSim.c the clock:
+# configuring fails when they differ (target.cmake).
 can_controller(
     name = "CAN0",
     id = 0,

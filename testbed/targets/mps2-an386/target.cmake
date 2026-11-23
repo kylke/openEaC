@@ -56,6 +56,40 @@ set_target_properties(eac_target_can PROPERTIES
     EAC_CAN_SOURCES "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c"
 )
 
+# The driver's numbers are written by hand in Can.h and CanSim.c: they must be the
+# Target Description's (target.star), or CanIf and the driver disagree silently.
+function(_eac_target_fact out file regex)
+    file(STRINGS "${file}" lines REGEX "${regex}")
+    if(NOT lines MATCHES "${regex}")
+        message(FATAL_ERROR "${file}: no line matching ${regex}")
+    endif()
+    set(${out} "${CMAKE_MATCH_1}" PARENT_SCOPE)
+endfunction()
+set(_star "${EAC_TARGET_DIR}/target.star")
+set(_can_h "${EAC_TARGET_DIR}/mcal/CanSim/include/Can.h")
+set(_cansim_c "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_star}" "${_can_h}" "${_cansim_c}")
+foreach(_fact IN ITEMS
+        "id;CAN_SIM_CONTROLLER;${_can_h};#define CAN_SIM_CONTROLLER ([0-9]+)u"
+        "transmit_object;CAN_SIM_HTH;${_can_h};#define CAN_SIM_HTH +\\(\\(Can_HwHandleType\\)([0-9]+)u\\)"
+        "receive_object;CAN_SIM_HRH;${_can_h};#define CAN_SIM_HRH +\\(\\(Can_HwHandleType\\)([0-9]+)u\\)")
+    list(GET _fact 0 _key)
+    list(GET _fact 1 _macro)
+    list(GET _fact 2 _file)
+    list(GET _fact 3 _regex)
+    _eac_target_fact(_in_star "${_star}" "^[ \t]*${_key} = ([0-9]+),")
+    _eac_target_fact(_in_c "${_file}" "${_regex}")
+    if(NOT _in_star EQUAL _in_c)
+        message(FATAL_ERROR "${_file}: ${_macro} is ${_in_c}, but target.star says ${_key} = ${_in_star}")
+    endif()
+endforeach()
+_eac_target_fact(_clock "${_star}" "system_timer_clock_hz = ([0-9]+),")
+_eac_target_fact(_ticks "${_cansim_c}" "#define CANSIM_TIMER_TICKS_P_US \\(([0-9]+)u\\)")
+math(EXPR _clock_ticks "${_clock} / 1000000")
+if(NOT _clock_ticks EQUAL _ticks)
+    message(FATAL_ERROR "${_cansim_c}: CANSIM_TIMER_TICKS_P_US is ${_ticks}, but target.star says system_timer_clock_hz = ${_clock}")
+endif()
+
 # ---- runtime: startup, console, exit -----------------------------------------
 add_library(eac_target_runtime OBJECT
     "${EAC_TARGET_DIR}/runtime/src/Target_Startup.c"

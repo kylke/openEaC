@@ -12,6 +12,8 @@
 
 #include "Can_GeneralTypes.h"
 
+/* The Target Description's can_controller CAN0 (target.star): id, transmit_object
+ * and receive_object. Configuring fails when they differ (target.cmake). */
 #define CAN_SIM_CONTROLLER 0u
 #define CAN_SIM_HTH        ((Can_HwHandleType)0u)
 #define CAN_SIM_HRH        ((Can_HwHandleType)1u)

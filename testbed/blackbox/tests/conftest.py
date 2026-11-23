@@ -42,6 +42,7 @@ def ecu_application(name, buses):
 
 @pytest.fixture
 def door():
+    # apps/door/config.star: buses = {"Body": "CAN0"}; CAN0 is id 0 in target.star.
     with ecu_application("door", {"Body": 0}) as ecu:
         yield ecu
 

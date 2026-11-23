@@ -26,7 +26,8 @@
 #define CANSIM_INT_TX       (0x1u)
 #define CANSIM_INT_RX       (0x2u)
 
-/* CMSDK TIMER1: free-running down-counter at SYSCLK, started by the MCU Layer. */
+/* CMSDK TIMER1: free-running down-counter at SYSCLK, started by the MCU Layer.
+ * SYSCLK is target.star's system_timer_clock_hz (configuring checks it). */
 #define CANSIM_TIMER_VALUE      (*(volatile uint32*)(0x40001004u))
 #define CANSIM_TIMER_TICKS_P_US (25u)
 
