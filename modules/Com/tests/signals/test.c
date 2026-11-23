@@ -86,19 +86,6 @@ Std_ReturnType PduR_Transmit(PduIdType TxPduId, const PduInfoType* PduInfoPtr)
     return result;
 }
 
-/* The Os Config installs the CAN controller's interrupts of the Target
- * (target.star) whenever the Application has CanIf; nothing enables them here. */
-void Can_CAN0_RxInterrupt(void);
-void Can_CAN0_TxInterrupt(void);
-
-void Can_CAN0_RxInterrupt(void)
-{
-}
-
-void Can_CAN0_TxInterrupt(void)
-{
-}
-
 /* ---- Com notifications, Det and OS hooks -------------------------------------- */
 
 void ComSignals_RequestReceived(void)

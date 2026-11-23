@@ -4,7 +4,5 @@
 #define OS_INTERRUPT_CFG_H
 
 #define Os_SysTimerIsr_Core0 ((ISRType)0U) /* category 2, OS_ISR_SysTick_IRQn, drives SystemTimer_Core0 */
-#define Can_CAN0_Rx          ((ISRType)1U) /* category 2, OS_ISR_UART1_RX_ADDR, calls Can_CAN0_RxInterrupt() */
-#define Can_CAN0_Tx          ((ISRType)2U) /* category 2, OS_ISR_UART1_TX_ADDR, calls Can_CAN0_TxInterrupt() */
 
 #endif /* OS_INTERRUPT_CFG_H */

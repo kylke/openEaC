@@ -111,6 +111,8 @@ pub struct Engine {
     /// The file run for each role: where an error is located when no Config Source
     /// frame is on the call stack (inside `_check()` or `generate()`).
     sources: RefCell<HashMap<Role, String>>,
+    /// The Application is a Module Test (adr/0010): no bus, no Target drivers.
+    module_test: Cell<bool>,
 }
 
 fn engine<'a>(eval: &Evaluator<'_, 'a, '_>) -> &'a Engine {
@@ -195,6 +197,13 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
         Ok(engine(eval).modules.keys().cloned().collect())
     }
 
+    /// Whether the Application is a Module Test (adr/0010: it has no bus, and the
+    /// Target's drivers are not linked into it) rather than an ECU Application.
+    #[allow(clippy::unnecessary_wraps)] // the form #[starlark_module] expects
+    fn module_test(eval: &mut Evaluator) -> anyhow::Result<bool> {
+        Ok(engine(eval).module_test.get())
+    }
+
     /// Hexadecimal literal without suffix, e.g. `hex(16)` == `"0x10"`, for any
     /// non-negative integer (a 64-bit value included).
     fn hex<'v>(#[starlark(require = pos)] value: Value<'v>) -> anyhow::Result<String> {
@@ -245,6 +254,13 @@ fn test_natives(builder: &mut GlobalsBuilder) {
                 }
             }
         }
+        Ok(NoneType)
+    }
+
+    /// Makes the Application of this test a Module Test, or not (`module_test()`).
+    #[allow(clippy::unnecessary_wraps)] // the form #[starlark_module] expects
+    fn set_module_test(#[starlark(require = pos)] value: bool, eval: &mut Evaluator) -> anyhow::Result<NoneType> {
+        engine(eval).module_test.set(value);
         Ok(NoneType)
     }
 
@@ -341,6 +357,7 @@ impl Engine {
             reported: RefCell::default(),
             role: Cell::new(Role::Config),
             sources: RefCell::default(),
+            module_test: Cell::new(false),
         };
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(domains_root)
             .with_context(|| format!("reading {}", domains_root.display()))?
@@ -415,6 +432,11 @@ impl Engine {
             }
             env.freeze().map_err(|e| anyhow!("{e:?}"))
         })
+    }
+
+    /// Marks the Application as a Module Test (`module_test()` in Starlark).
+    pub fn set_module_test(&self, value: bool) {
+        self.module_test.set(value);
     }
 
     /// The Modules of this run, sorted by name.
@@ -510,6 +532,7 @@ impl Engine {
             names.sort();
             for name in &names {
                 self.objects.borrow_mut().clear();
+                self.module_test.set(false);
                 self.reported.borrow_mut().take();
                 let test = env.get(name).expect("listed name exists");
                 eval.eval_function(test, &[], &[])

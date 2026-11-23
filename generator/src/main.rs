@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! eac-config: the Config Generator (adr/0003, adr/0005). Knows no Domain and no Module.
 //!
-//!   eac-config generate --domains <dir> --module <dir>... --target <target.star> <config.star> <out-dir> [--check]
+//!   eac-config generate --domains <dir> --module <dir>... --target <target.star> [--module-test] <config.star> <out-dir> [--check]
 //!   eac-config test     --domains <dir> --module <dir>... <test.star>...
 
 mod engine;
@@ -17,7 +17,7 @@ use anyhow::{bail, Result};
 use crate::engine::{Engine, ModuleInfo, Role};
 
 const USAGE: &str = "usage:
-  eac-config generate --domains <dir> --module <dir>... --target <target.star> <config.star> <out-dir> [--check]
+  eac-config generate --domains <dir> --module <dir>... --target <target.star> [--module-test] <config.star> <out-dir> [--check]
   eac-config test     --domains <dir> --module <dir>... <test.star>...";
 
 #[derive(Default)]
@@ -27,6 +27,7 @@ struct Args {
     modules: Vec<PathBuf>,
     target: Option<PathBuf>,
     check: bool,
+    module_test: bool,
     positional: Vec<PathBuf>,
 }
 
@@ -40,6 +41,7 @@ fn parse_args() -> Result<Args> {
             "--module" => parsed.modules.push(value()?),
             "--target" => parsed.target = Some(value()?),
             "--check" => parsed.check = true,
+            "--module-test" => parsed.module_test = true,
             _ if arg.starts_with("--") => bail!("unknown option {arg}\n{USAGE}"),
             _ => parsed.positional.push(PathBuf::from(arg)),
         }
@@ -62,6 +64,7 @@ fn generate(args: &Args) -> Result<ExitCode> {
         bail!("{USAGE}");
     };
     let engine = engine(args)?;
+    engine.set_module_test(args.module_test);
     engine.run_file(target, Role::Target)?;
     engine.run_file(config, Role::Config)?;
     let requests = engine.generate()?;

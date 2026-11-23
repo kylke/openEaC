@@ -92,19 +92,6 @@ void Com_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     PdurRouting_ComTxConfirmation.result = result;
 }
 
-/* The Os Config installs the CAN controller's interrupts of the Target
- * (target.star) whenever the Application has CanIf; nothing enables them here. */
-void Can_CAN0_RxInterrupt(void);
-void Can_CAN0_TxInterrupt(void);
-
-void Can_CAN0_RxInterrupt(void)
-{
-}
-
-void Can_CAN0_TxInterrupt(void)
-{
-}
-
 void ErrorHook(StatusType Error)
 {
     ModuleTest_LogValue("pdur-routing: ErrorHook, status ", (uint32)Error);

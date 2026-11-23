@@ -60,9 +60,13 @@ function(eac_add_application name)
     if(ARG_CONFIG_SOURCE)
         cmake_path(ABSOLUTE_PATH ARG_CONFIG_SOURCE BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
         eac_module_generator_args(module_args ${ARG_MODULES})
+        set(kind "")
+        if(ARG_MODULE_TEST)
+            set(kind --module-test)
+        endif()
         set(generate ${EAC_CONFIG_GENERATOR} generate
             --domains "${EAC_DOMAINS_DIR}" ${module_args}
-            --target "${EAC_TARGET_DESCRIPTION}" "${ARG_CONFIG_SOURCE}" "${config_dir}")
+            --target "${EAC_TARGET_DESCRIPTION}" ${kind} "${ARG_CONFIG_SOURCE}" "${config_dir}")
         add_custom_target(config-${name}
             COMMAND ${generate}
             USES_TERMINAL

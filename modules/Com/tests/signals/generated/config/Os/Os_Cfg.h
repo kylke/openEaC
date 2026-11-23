@@ -54,8 +54,8 @@ typedef uint16 SpinlockIdType;
 #define CFG_COUNTER_MAX                1U
 #define CFG_ALARM_MAX                  1U
 #define CFG_AUTO_ALARM_MAX             0U
-#define CFG_ISR_MAX                    3U
-#define CFG_ISR2_MAX                   3U
+#define CFG_ISR_MAX                    1U
+#define CFG_ISR2_MAX                   1U
 #define CFG_RESOURCE_MAX               0U
 #define CFG_STD_RESOURCE_MAX           0U
 #define CFG_INTERNAL_RESOURCE_MAX      0U

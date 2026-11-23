@@ -138,6 +138,14 @@ def test_polled_can_controllers_get_no_isr():
     implements(network = NET, ecu = "Door", buses = {"Body": "CAN0"})
     assert_eq([i["name"] for i in _context()["isrs"]], ["Os_SysTimerIsr_Core0"])
 
+def test_a_module_test_gets_no_can_isr():
+    """adr/0010: a Module Test has no bus and does not link the Target's driver."""
+    set_module_test(True)
+    _target()
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 3)
+    implements(network = NET, ecu = "Door", buses = {"Body": "CAN0"})
+    assert_eq([i["name"] for i in _context()["isrs"]], ["Os_SysTimerIsr_Core0"])
+
 def test_can_isr_names_are_reserved():
     _target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 3)
@@ -159,5 +167,5 @@ def test_32_events_pass():
 
 def test_errors_of_an_object_point_at_its_line():
     _target()
-    task(name = "A", priority = 0)  # line 162
-    assert_fails(lambda: generate("Os"), "test_generate.star:162:")
+    task(name = "A", priority = 0)  # line 170
+    assert_fails(lambda: generate("Os"), "test_generate.star:170:")

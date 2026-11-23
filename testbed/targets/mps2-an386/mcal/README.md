@@ -8,7 +8,7 @@ A simulated CAN controller behind the AUTOSAR CAN Driver API (`include/Can.h`), 
 
 `src/CanSim.c` is the controller and the ECU side of its bus, a **Bus Channel** on CMSDK UART1, out of the emulator (adr/0008). Module Tests have no bus (adr/0010): they never link this driver.
 
-The Os Config installs the controller's interrupts (`can_controller(rx_irq, tx_irq, isr_priority)` in `target.star`: UART1 Rx and Tx, priority 3) as category-2 ISRs calling `Can_CAN0_RxInterrupt()` and `Can_CAN0_TxInterrupt()` whenever the Application has CanIf; the driver enables them in `Can_Init`.
+The Os Config installs the controller's interrupts (`can_controller(rx_irq, tx_irq, isr_priority)` in `target.star`: UART1 Rx and Tx, priority 3) as category-2 ISRs calling `Can_CAN0_RxInterrupt()` and `Can_CAN0_TxInterrupt()` in every ECU Application with CanIf (never in a Module Test); the driver enables them in `Can_Init`.
 
 ## Bus Channel
 

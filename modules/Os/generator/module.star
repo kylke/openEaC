@@ -132,9 +132,10 @@ def _alarms(declared):
 def _can_isrs(objects):
     """Category-2 ISRs of the CAN controllers the Application's ECU is connected to
     (implements(buses)), for a driver with interrupts (can_controller(rx_irq, ...))
-    compiled with CanIf: each calls Can_<controller>_RxInterrupt() or _TxInterrupt()."""
+    compiled with CanIf: each calls Can_<controller>_RxInterrupt() or _TxInterrupt().
+    None in a Module Test: it has no bus, and the Target's driver is not linked."""
     roles = objects.get("implements", [])
-    if not roles or "CanIf" not in modules():
+    if not roles or "CanIf" not in modules() or module_test():
         return []
     controllers = {c.name: c for c in objects.get("can_controller", [])}
     used = sorted([controllers[n] for n in roles[0].buses.values() if n in controllers], key = lambda c: c.id)

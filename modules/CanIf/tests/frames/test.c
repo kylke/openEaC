@@ -117,19 +117,6 @@ Std_ReturnType Can_GetControllerTxErrorCounter(uint8 ControllerId, uint8* TxErro
     return E_OK;
 }
 
-/* The Os Config installs the CAN controller's interrupts of the Target
- * (target.star) whenever the Application has CanIf; nothing enables them here. */
-void Can_CAN0_RxInterrupt(void);
-void Can_CAN0_TxInterrupt(void);
-
-void Can_CAN0_RxInterrupt(void)
-{
-}
-
-void Can_CAN0_TxInterrupt(void)
-{
-}
-
 void ErrorHook(StatusType Error)
 {
     ModuleTest_LogValue("canif-frames: ErrorHook, status ", (uint32)Error);
