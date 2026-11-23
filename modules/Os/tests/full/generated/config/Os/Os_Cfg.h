@@ -74,8 +74,8 @@ typedef uint16 SpinlockIdType;
 #define CFG_STARTUPHOOK        TRUE
 #define CFG_SHUTDOWNHOOK       TRUE
 #define CFG_ERRORHOOK          TRUE
-#define CFG_PRETASKHOOK        FALSE
-#define CFG_POSTTASKHOOK       FALSE
+#define CFG_PRETASKHOOK        TRUE
+#define CFG_POSTTASKHOOK       TRUE
 #define CFG_PROTECTIONHOOK     FALSE
 #define CFG_APPL_STARTUPHOOK   FALSE
 #define CFG_APPL_SHUTDOWNHOOK  FALSE

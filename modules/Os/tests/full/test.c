@@ -9,6 +9,9 @@
  *      the alarm and sets EvWake.
  *   4. TaskWaiter wakes up, checks the elapsed system time and shuts the OS down.
  *
+ * PreTaskHook and PostTaskHook must come in pairs around each task's time on the
+ * CPU: TaskHigh runs once and TaskPeriodic five times, each without preemption.
+ *
  * Any OS error fails the Module Test (ErrorHook). The verdict is given by
  * ShutdownHook, which is the only way the run ends.
  */
@@ -20,6 +23,10 @@
 
 static volatile uint32 OsFull_Step          = 0U;
 static volatile uint32 OsFull_PeriodicCount = 0U;
+static volatile uint32 OsFull_PreCount      = 0U; /* PreTaskHook calls, all tasks */
+static volatile uint32 OsFull_PostCount     = 0U;
+static volatile uint32 OsFull_PreHigh       = 0U; /* PreTaskHook calls for TaskHigh */
+static volatile uint32 OsFull_PrePeriodic   = 0U;
 
 int main(void)
 {
@@ -40,6 +47,32 @@ void ErrorHook(StatusType Error)
 {
     ModuleTest_LogValue("os-full: ErrorHook, status ", (uint32)Error);
     ModuleTest_Fail("OS reported an error");
+}
+
+void PreTaskHook(void)
+{
+    TaskType task = INVALID_TASK;
+    MODULE_TEST_CHECK(OsFull_PreCount == OsFull_PostCount);
+    OsFull_PreCount++;
+    MODULE_TEST_CHECK(GetTaskID(&task) == E_OK);
+    if (task == TaskHigh)
+    {
+        OsFull_PreHigh++;
+    }
+    else if (task == TaskPeriodic)
+    {
+        OsFull_PrePeriodic++;
+    }
+    else
+    {
+        /* TaskWaiter or the idle task */
+    }
+}
+
+void PostTaskHook(void)
+{
+    OsFull_PostCount++;
+    MODULE_TEST_CHECK(OsFull_PreCount == OsFull_PostCount);
 }
 
 void ShutdownHook(StatusType Error)
@@ -77,6 +110,11 @@ TASK(TaskWaiter)
     MODULE_TEST_CHECK(GetCounterValue(SystemTimer_Core0, &endTicks) == E_OK);
     ModuleTest_LogValue("TaskWaiter: woke up after ticks ", (uint32)(endTicks - startTicks));
     MODULE_TEST_CHECK((endTicks - startTicks) >= (OS_FULL_ALARM_PERIOD_TICKS * OS_FULL_PERIODIC_RUNS));
+
+    ModuleTest_LogValue("TaskWaiter: PreTaskHook calls ", OsFull_PreCount);
+    MODULE_TEST_CHECK(OsFull_PreCount == (OsFull_PostCount + 1U)); /* TaskWaiter is running */
+    MODULE_TEST_CHECK(OsFull_PreHigh == 1U);
+    MODULE_TEST_CHECK(OsFull_PrePeriodic == OS_FULL_PERIODIC_RUNS);
 
     ShutdownOS(E_OK);
 }

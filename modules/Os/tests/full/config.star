@@ -5,7 +5,7 @@
 # The Config Generator adds what every core needs: the idle task, the system
 # counter SystemTimer_Core0 (1 tick = tick_us) and the ISR driving it.
 
-os(startup_hook = True, shutdown_hook = True, error_hook = True, tick_us = 1000)
+os(startup_hook = True, shutdown_hook = True, error_hook = True, pretask_hook = True, posttask_hook = True, tick_us = 1000)
 
 task(name = "TaskWaiter", priority = 1, autostart = True, events = ["EvWake"])
 task(name = "TaskHigh", priority = 3)

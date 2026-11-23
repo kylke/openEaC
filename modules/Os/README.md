@@ -11,7 +11,7 @@ EasyXMen's OS kernel (`impl/RTOS/Kernel`, `impl/RTOS/Extend`) and the Ports the 
 
 In `tests/` (adr/0010), run on each Target since they exercise its Port and MCU Layer:
 
-- `full/` (`os-full`): preemption, an alarm activating a task, an event, the startup, error and shutdown hooks.
+- `full/` (`os-full`): preemption, an alarm activating a task, an event, the startup, error, shutdown, pre-task and post-task hooks.
 - `minimal/` (`os-minimal`): the smallest Config (one autostart task, nothing else) builds and starts.
 
 ## Config Contract notes
