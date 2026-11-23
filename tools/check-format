@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check that the project's C files are formatted by clang-format (.clang-format).
+
+    tools/check-format        fail, listing the files, if one is not formatted
+    tools/check-format --fix  format them in place
+
+Project C files are the .c and .h files under modules/ and testbed/, except
+Upstream copies (impl/, docs/, overrides/: adr/0004), generated Configs
+(generated/) and build trees. Run it in the dev container (tools/dev).
+"""
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES = [ROOT / "modules", ROOT / "testbed"]
+SKIP = {"impl", "docs", "overrides", "generated", "build", "__pycache__"}
+
+
+def project_c_files():
+    for source in SOURCES:
+        for path in sorted(source.rglob("*.[ch]")):
+            if not SKIP.intersection(path.relative_to(source).parts[:-1]):
+                yield path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--fix", action="store_true", help="format the files in place")
+    args = parser.parse_args()
+    files = [str(p) for p in project_c_files()]
+    if args.fix:
+        return subprocess.run(["clang-format", "-i", *files]).returncode
+    bad = []
+    for f in files:
+        if subprocess.run(["clang-format", "--dry-run", "--Werror", f], capture_output=True).returncode != 0:
+            bad.append(Path(f).relative_to(ROOT))
+    for f in bad:
+        print(f"not formatted: {f} (tools/dev clang-format -i {f})", file=sys.stderr)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

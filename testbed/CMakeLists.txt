@@ -47,5 +47,10 @@ add_test(NAME network-deliveries-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
 set_tests_properties(network-deliveries-up-to-date PROPERTIES LABELS "networks")
 
+# Project C files are formatted by clang-format.
+add_test(NAME c-formatted
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-format")
+set_tests_properties(c-formatted PROPERTIES LABELS "style")
+
 # Black-box Tests of the ECU Applications (adr/0008).
 add_subdirectory(blackbox)

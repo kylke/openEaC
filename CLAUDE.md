@@ -10,7 +10,7 @@ domains/     Config Source built-ins and the rules between declared objects (Sta
 modules/     one folder per Module, with its Module Tests; modules.cmake declares them all
 testbed/     Test Bed: the CMake project, ECU Applications, Targets, Module Test Library, Black-box Tests
 spec/        protocols with tools outside this repository (Bus Channel)
-tools/       dev container, tools/dev, tools/gather-upstream, tools/check-deliveries, netsim/ (submodule)
+tools/       dev container, tools/dev, tools/gather-upstream, tools/check-deliveries, tools/check-format, netsim/ (submodule)
 XMen/ docs/  Upstream submodules: only read by tools/gather-upstream
 ```
 
@@ -36,7 +36,7 @@ cd testbed
 ../tools/dev python3 ../tools/gather-upstream <Module>                    # refresh a Module's Upstream copies
 ```
 
-Tests (`ctest --preset mps2-an386`): Module Tests (label `module-test`) pass when QEMU exits 0 (semihosting exit from `ModuleTest_Finish()`), hangs time out after 10 s; `config-<app>-up-to-date` fails when a committed Config no longer matches its Config Source; `domain-*-tests` and `generator-<Module>-tests` run the Starlark `tests/*.star` of the Domains and Module Generators; `upstream-copies-up-to-date` fails when a Module's copy of Upstream was edited; `network-deliveries-up-to-date` when an OEM Delivery was edited; `blackbox` runs pytest on `testbed/blackbox/tests` with netsim from `tools/netsim`: ECU Applications started through their `<app>-run` script, seen only through their Bus Channels and console, with timing checked in ECU time (`time_us` of each frame).
+Tests (`ctest --preset mps2-an386`): Module Tests (label `module-test`) pass when QEMU exits 0 (semihosting exit from `ModuleTest_Finish()`), hangs time out after 10 s; `config-<app>-up-to-date` fails when a committed Config no longer matches its Config Source; `domain-*-tests` and `generator-<Module>-tests` run the Starlark `tests/*.star` of the Domains and Module Generators; `upstream-copies-up-to-date` fails when a Module's copy of Upstream was edited; `network-deliveries-up-to-date` when an OEM Delivery was edited; `c-formatted` when a project C file is not formatted (`tools/check-format`); `blackbox` runs pytest on `testbed/blackbox/tests` with netsim from `tools/netsim`: ECU Applications started through their `<app>-run` script, seen only through their Bus Channels and console, with timing checked in ECU time (`time_us` of each frame).
 
 ## Architecture
 
@@ -50,4 +50,4 @@ Each Module's `README.md` holds its Config Contract notes and, for BSW Modules, 
 
 ## Code style
 
-Format C with `tools/dev clang-format -i <file>` (`.clang-format` links to Upstream's) and Rust with `tools/dev cargo fmt` in `generator/` (`rustfmt.toml`). Starlark in this repository runs on starlark-rust, where a shift whose result falls between 2^31 and 2^32 comes out negative (`1 << 31 == -2147483648`): compute powers of two by multiplication. Use AUTOSAR types (`uint8`, `boolean`, `Std_ReturnType`) and `u`-suffixed literals; project files carry an `SPDX-License-Identifier: Apache-2.0` header and skip Upstream's MemMap/PRQA ceremony, except Config templates and MCU Layer code, which follow the Upstream patterns they plug into.
+Format C with `tools/dev clang-format -i <file>`, or all project C files with `tools/dev python3 tools/check-format --fix` (`.clang-format` links to Upstream's) and Rust with `tools/dev cargo fmt` in `generator/` (`rustfmt.toml`). Starlark in this repository runs on starlark-rust, where a shift whose result falls between 2^31 and 2^32 comes out negative (`1 << 31 == -2147483648`): compute powers of two by multiplication. Use AUTOSAR types (`uint8`, `boolean`, `Std_ReturnType`) and `u`-suffixed literals; project files carry an `SPDX-License-Identifier: Apache-2.0` header and skip Upstream's MemMap/PRQA ceremony, except Config templates and MCU Layer code, which follow the Upstream patterns they plug into.

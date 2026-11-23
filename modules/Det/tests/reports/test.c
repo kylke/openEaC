@@ -27,7 +27,7 @@ typedef struct
 } DetReports_CallType;
 
 static DetReports_CallType DetReports_Calls[DET_REPORTS_MAX_CALLS];
-static uint32            DetReports_CallCount = 0U;
+static uint32              DetReports_CallCount = 0U;
 /* What the hooks return: E_NOT_OK keeps Det from halting on development errors. */
 static Std_ReturnType DetReports_HookResult   = E_NOT_OK;
 static boolean        DetReports_HaltExpected = FALSE;
@@ -64,7 +64,8 @@ void DetReports_Halt(void)
     ModuleTest_Finish();
 }
 
-static boolean DetReports_CallIs(uint32 index, uint8 hook, uint16 moduleId, uint8 instanceId, uint8 apiId, uint8 errorId)
+static boolean
+    DetReports_CallIs(uint32 index, uint8 hook, uint16 moduleId, uint8 instanceId, uint8 apiId, uint8 errorId)
 {
     const DetReports_CallType* call = &DetReports_Calls[index];
     return ((call->hook == hook) && (call->moduleId == moduleId) && (call->instanceId == instanceId)
