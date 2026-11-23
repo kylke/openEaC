@@ -7,7 +7,7 @@ normal Linux laptop.
 ## Quick start
 
 Needs `git` and rootless `podman`. Everything else runs in a container. The Black-box Tests need the Network Simulator, the `tools/netsim` submodule, whose repository is private for now: you need read access to it. A clone made before the submodule was added gets it with `git submodule update --init tools/netsim`.
-On Windows, use WSL: install podman inside the WSL distribution and run `tools/dev` from a WSL shell.
+On Windows, use WSL: install podman inside the WSL distribution, clone inside the WSL file system (for example `~/src`, not under `/mnt/c`: Unix sockets, which the Bus Channels are, do not work on the Windows drive, and builds there are slow), and run `tools/dev` from a WSL shell.
 
 ```
 git clone --recurse-submodules https://github.com/kylke/openEaC.git
@@ -40,7 +40,7 @@ uv run --project tools/netsim netsim rest-of-bus --network testbed/networks/door
     --channel Body=testbed/build/mps2-an386/apps/door/door.can0.sock
 ```
 
-then, also from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run`. The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container.
+then, also from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run`. The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container. netsim uses the socket's host path, which a Unix socket limits to 107 bytes: keep the checkout path short enough for `<checkout>/testbed/build/mps2-an386/apps/<app>/<app>.can<N>.sock`.
 
 ## License
 

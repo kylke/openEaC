@@ -1,5 +1,5 @@
 ---
-status: accepted, amended by ADR-0010 (a driver has one bus side: the Bus Channel)
+status: accepted, amended by ADR-0010 (a driver has one bus side: the Bus Channel); amended: `Can_GeneralTypes.h` is Integration Glue, shared by every CAN driver (a Module Test's `CAN_DRIVER` needs it without the Target's driver)
 ---
 
 # Optional Module links, and drivers from the Target

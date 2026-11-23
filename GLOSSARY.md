@@ -17,7 +17,7 @@ A project-owned file that shadows an Upstream file of the same name in a Module,
 _Avoid_: patch, fork
 
 **Module**:
-One Upstream OS or BSW module (Os, Det, Com…) packaged in this project as a single folder: the Upstream sources and documentation it uses, its Config Source built-ins, its templates and its build file.
+One Upstream OS or BSW module (Os, Det, Com…) packaged in this project as a single folder: the Upstream sources and documentation it uses (its Upstream Copy), its Module Generator, its Module Tests and its build file. Config Source built-ins belong to Domains, not to Modules.
 _Avoid_: component, package, plugin, BSW (when the folder is meant)
 
 **Library Module**:
@@ -193,6 +193,14 @@ _Avoid_: far end, peer
 **Rest of Bus**:
 The other ECUs of a Network Description, simulated by the Bus Side of a Bus Channel.
 _Avoid_: residual bus, restbus, peer
+
+**ECU time**:
+The ECU's own clock, carried by each Frame it sends (`time_us`); the only time in which its periods and timeouts are judged.
+_Avoid_: timestamp, arrival time, host time
+
+**Trace**:
+The Frames seen on a Bus Channel in order, both those the ECU under test sends and those the Rest of Bus sends, each decoded into its Signals.
+_Avoid_: log, dump, capture
 
 ## Integration
 
