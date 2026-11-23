@@ -25,7 +25,7 @@ All tools (Arm GCC, QEMU, CMake, gdb, clang-format, Rust, Python) run in the dev
 ```
 cd testbed
 ../tools/dev cmake --workflow --preset mps2-an386    # every test on the Target
-../tools/dev cmake --workflow --preset module-tests  # configure + build + run the Module Tests (os-full, os-minimal, det-reports, com-signals, pdur-routing, canif-frames)
+../tools/dev cmake --workflow --preset module-tests  # configure + build + run the Module Tests (os-full, os-minimal, det-reports, com-signals, pdur-routing, canif-frames, crc-check-values)
 ../tools/dev cmake --workflow --preset blackbox      # Black-box Tests of the ECU Applications (pytest)
 ../tools/dev cmake --build --preset mps2-an386       # build only
 ../tools/dev ctest --preset module-tests -R os-full  # one Module Test (after a build)
