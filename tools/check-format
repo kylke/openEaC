@@ -8,6 +8,11 @@
 Project C files are the .c and .h files under modules/ and testbed/, except
 Upstream copies (impl/, docs/, overrides/: adr/0004), generated Configs
 (generated/) and build trees. Run it in the dev container (tools/dev).
+
+The style is Upstream's: .clang-format is a copy of XMen/.clang-format at the
+commit the XMen submodule is pinned at (a file, not a symlink, so a checkout
+without symlinks, as on Windows, keeps it). The check fails when the copy
+differs; --fix copies it again.
 """
 
 import argparse
@@ -16,6 +21,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+STYLE = ROOT / ".clang-format"
 SOURCES = [ROOT / "modules", ROOT / "testbed"]
 SKIP = {"impl", "docs", "overrides", "generated", "build", "__pycache__"}
 
@@ -27,13 +33,40 @@ def project_c_files():
                 yield path
 
 
+def git(repo, *args):
+    return subprocess.run(
+        ["git", "-c", f"safe.directory={repo}", "-C", str(repo), *args], check=True, capture_output=True
+    ).stdout
+
+
+def upstream_style():
+    """XMen/.clang-format at the commit the submodule is pinned at."""
+    pinned = git(ROOT, "rev-parse", "HEAD:XMen").decode().strip()
+    try:
+        return git(ROOT / "XMen", "show", f"{pinned}:.clang-format")
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        sys.exit(f"check-format: XMen/ has no commit {pinned}: run git submodule update --init XMen")
+
+
+def style_is_upstream(style):
+    return not STYLE.is_symlink() and STYLE.is_file() and STYLE.read_bytes() == style
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fix", action="store_true", help="format the files in place")
     args = parser.parse_args()
     files = [str(p) for p in project_c_files()]
+    style = upstream_style()
     if args.fix:
+        if not style_is_upstream(style):
+            STYLE.unlink(missing_ok=True)  # a symlink into XMen/ must not be written through
+            STYLE.write_bytes(style)
+            print("check-format: copied XMen/.clang-format to .clang-format")
         return subprocess.run(["clang-format", "-i", *files]).returncode
+    if not style_is_upstream(style):
+        print("check-format: .clang-format is not a copy of XMen/.clang-format (tools/check-format --fix)", file=sys.stderr)
+        return 1
     bad = []
     for f in files:
         if subprocess.run(["clang-format", "--dry-run", "--Werror", f], capture_output=True).returncode != 0:
