@@ -55,15 +55,16 @@ add_test(NAME network-deliveries-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
 set_tests_properties(network-deliveries-up-to-date PROPERTIES LABELS "networks")
 
-# Project C files are formatted by clang-format. Another major version formats
-# differently: a Host Run with one skips the check rather than fail correct code.
+# Project C files are formatted by clang-format, at the Containerfile's exact
+# CLANG_FORMAT_VERSION (tools/check-format refuses another). A Host Run with
+# another version skips the check rather than fail it.
 eac_find_tool(EAC_CLANG_FORMAT clang-format NEEDED_BY "c-formatted")
 eac_program_version(clang_format_version "${EAC_CLANG_FORMAT}" --version "version ([0-9][0-9.]*)")
 eac_container_version(container_clang_format CLANG_FORMAT_VERSION)
 eac_tool_version("clang-format" "${clang_format_version}" "${container_clang_format}")
 eac_version_matches(same "${clang_format_version}" "${container_clang_format}")
 if(EAC_HOST_RUN AND EAC_CLANG_FORMAT AND NOT same)
-    eac_skip_tool(EAC_CLANG_FORMAT "clang-format ${clang_format_version}, the dev container has ${container_clang_format}")
+    eac_skip_tool(EAC_CLANG_FORMAT "clang-format ${clang_format_version}, the project pins ${container_clang_format} (pip install clang-format==${container_clang_format})")
 endif()
 eac_add_test(NAME c-formatted NEEDS EAC_CLANG_FORMAT
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-format")

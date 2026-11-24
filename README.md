@@ -28,14 +28,14 @@ The Test Bed also builds and tests with the tools installed on the host (Linux o
 | CMake 3.25+, Ninja, Python 3.11+, cargo | any recent | building (required) |
 | `qemu-system-arm` (Debian/Ubuntu: `qemu-system-arm`, Fedora: `qemu-system-arm-core`) | `QEMU_VERSION` | Module Tests, Black-box Tests |
 | Python packages `pytest` and `starlark-pyo3` | `STARLARK_PYO3_VERSION` | Black-box Tests |
-| `clang-format` | `CLANG_FORMAT_VERSION` (major) | `c-formatted` |
+| `clang-format`, exactly `CLANG_FORMAT_VERSION`: `pip install clang-format==<version>` | the same (pinned) | `c-formatted` |
 
 ```
 cd openEaC/testbed
 cmake --workflow --preset host-mps2-an386     # also host-module-tests, host-blackbox
 ```
 
-A missing build tool stops the configure. A missing test tool skips the tests that need it (ctest lists them as skipped, with the reason), and the configure warns for each version that differs from the container's; `c-formatted` is skipped with another clang-format major version, which formats differently. The build goes to `build/host-mps2-an386` (the Config Generator to `build/host-generator`), apart from the container's, and its `<app>-run` scripts run directly on the host.
+A missing build tool stops the configure. A missing test tool skips the tests that need it (ctest lists them as skipped, with the reason), and the configure warns for each version that differs from the container's; `c-formatted` is skipped with another clang-format version, which formats differently (`tools/check-format` refuses it too). The build goes to `build/host-mps2-an386` (the Config Generator to `build/host-generator`), apart from the container's, and its `<app>-run` scripts run directly on the host.
 
 ## Layout
 
