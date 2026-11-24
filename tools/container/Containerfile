@@ -18,7 +18,6 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         python3 \
         python3-pip \
         python3-pytest \
-        clang-tools-extra \
         xz \
         ncurses-libs \
         cargo \
@@ -26,11 +25,10 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         clippy \
     && dnf clean all
 
-# The versions of QEMU and clang-format the dnf install above gives, which a Host
-# Run compares its own with. Fedora chooses them: the test dev-container-versions,
-# run in this container only (EAC_DEV_CONTAINER), fails when they change.
+# The version of QEMU the dnf install above gives, which a Host Run compares its
+# own with. Fedora chooses it: the test dev-container-versions, run in this
+# container only (EAC_DEV_CONTAINER), fails when it changes.
 ARG QEMU_VERSION=10.2
-ARG CLANG_FORMAT_VERSION=22
 ENV EAC_DEV_CONTAINER=1
 
 # Config Generator (Rust): keep the crate cache and build output in the mounted,
@@ -59,5 +57,12 @@ ENV PATH=/opt/arm-none-eabi-gcc/bin:${PATH}
 # same one, and its tests fail when the two differ.
 ARG STARLARK_PYO3_VERSION=2026.1.3
 RUN pip install --no-cache-dir "starlark-pyo3==${STARLARK_PYO3_VERSION}"
+
+# clang-format (tools/check-format, c-formatted): one exact version, from PyPI's
+# build of LLVM's binary, so the container and a Host Run format alike
+# (pip install clang-format==<version> on the host). tools/check-format refuses
+# another version. Changing it may reformat code: run tools/check-format --fix.
+ARG CLANG_FORMAT_VERSION=22.1.8
+RUN pip install --no-cache-dir "clang-format==${CLANG_FORMAT_VERSION}"
 
 WORKDIR /work

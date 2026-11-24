@@ -9,6 +9,10 @@ Project C files are the .c and .h files under modules/ and testbed/, except
 Upstream copies (impl/, docs/, overrides/: adr/0004), generated Configs
 (generated/) and build trees. Run it in the dev container (tools/dev).
 
+clang-format is the exact version the Containerfile pins (CLANG_FORMAT_VERSION;
+pip install clang-format==<version> on a host): other versions format differently,
+so the check refuses them rather than report correct files.
+
 The style is Upstream's: .clang-format is a copy of XMen/.clang-format at the
 commit the XMen submodule is pinned at (a file, not a symlink, so a checkout
 without symlinks, as on Windows, keeps it). The check fails when the copy
@@ -16,6 +20,7 @@ differs; --fix copies it again.
 """
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -48,6 +53,20 @@ def upstream_style():
         sys.exit(f"check-format: XMen/ has no commit {pinned}: run git submodule update --init XMen")
 
 
+def check_clang_format_version():
+    """Exit unless clang-format is the Containerfile's CLANG_FORMAT_VERSION."""
+    containerfile = (ROOT / "tools" / "container" / "Containerfile").read_text()
+    pinned = re.search(r"^ARG CLANG_FORMAT_VERSION=(\S+)", containerfile, re.MULTILINE).group(1)
+    try:
+        output = subprocess.run(["clang-format", "--version"], check=True, capture_output=True, text=True).stdout
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        sys.exit(f"check-format: clang-format not found: pip install clang-format=={pinned}")
+    found = re.search(r"version (\d[\d.]*)", output)
+    if not found or found.group(1) != pinned:
+        version = found.group(1) if found else output.strip()
+        sys.exit(f"check-format: clang-format {version}, the project pins {pinned}: pip install clang-format=={pinned}")
+
+
 def style_is_upstream(style):
     return not STYLE.is_symlink() and STYLE.is_file() and STYLE.read_bytes() == style
 
@@ -56,6 +75,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fix", action="store_true", help="format the files in place")
     args = parser.parse_args()
+    check_clang_format_version()
     files = [str(p) for p in project_c_files()]
     style = upstream_style()
     if args.fix:

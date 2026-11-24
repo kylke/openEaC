@@ -109,7 +109,7 @@ function(eac_add_test)
 endfunction()
 
 # A version matches the container's when the container's is a prefix of it, cut at
-# a dot: clang-format 22.1.3 matches 22, QEMU 10.2.1 matches 10.2.
+# a dot: QEMU 10.2.1 matches 10.2; clang-format, pinned to 22.1.8, only matches 22.1.8.
 function(eac_version_matches out version container)
     string(FIND "${version}." "${container}." at)
     if(at EQUAL 0)
