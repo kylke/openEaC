@@ -3,6 +3,12 @@
 # Test Bed: builds Applications from the Modules on an emulated Target.
 cmake_minimum_required(VERSION 3.25)
 
+# Tools: the dev container's, or the host's for a Host Run (adr/0011).
+include(cmake/Tools.cmake)
+if(EAC_HOST_RUN)
+    eac_host_run_check_build_tools()
+endif()
+
 project(openEaC LANGUAGES C ASM)
 
 set(EAC_TARGET "" CACHE STRING "Target to build for (a directory under targets/)")
@@ -38,6 +44,8 @@ endforeach()
 # Tests of the Domains and Module Generators, and of the Modules' Upstream copies.
 eac_add_generator_tests()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+eac_container_version(container_gcc XPACK_GCC_VERSION)
+eac_tool_version("Arm GCC" "${CMAKE_C_COMPILER_VERSION}" "${container_gcc}")
 add_test(NAME upstream-copies-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/gather-upstream" --all --check)
 set_tests_properties(upstream-copies-up-to-date PROPERTIES LABELS "modules")
@@ -47,10 +55,22 @@ add_test(NAME network-deliveries-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
 set_tests_properties(network-deliveries-up-to-date PROPERTIES LABELS "networks")
 
-# Project C files are formatted by clang-format.
-add_test(NAME c-formatted
+# Project C files are formatted by clang-format. Another major version formats
+# differently: a Host Run with one skips the check rather than fail correct code.
+eac_find_tool(EAC_CLANG_FORMAT clang-format NEEDED_BY "c-formatted")
+eac_program_version(clang_format_version "${EAC_CLANG_FORMAT}" --version "version ([0-9][0-9.]*)")
+eac_container_version(container_clang_format CLANG_FORMAT_VERSION)
+eac_tool_version("clang-format" "${clang_format_version}" "${container_clang_format}")
+eac_version_matches(same "${clang_format_version}" "${container_clang_format}")
+if(EAC_HOST_RUN AND EAC_CLANG_FORMAT AND NOT same)
+    eac_skip_tool(EAC_CLANG_FORMAT "clang-format ${clang_format_version}, the dev container has ${container_clang_format}")
+endif()
+eac_add_test(NAME c-formatted NEEDS EAC_CLANG_FORMAT
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-format")
 set_tests_properties(c-formatted PROPERTIES LABELS "style")
 
 # Black-box Tests of the ECU Applications (adr/0008).
 add_subdirectory(blackbox)
+
+# The tools' versions: printed in a Host Run, checked against the Containerfile in the dev container.
+eac_report_tool_versions()
