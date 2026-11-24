@@ -2,7 +2,10 @@
 #
 # Development image for openEaC: QEMU + Arm bare-metal toolchain + CMake/Ninja
 # + Rust (Config Generator).
-# Build and use it through tools/dev; do not install these tools on the host.
+# Build and use it through tools/dev. It is the reference: a test result counts
+# when it ran here. A Host Run (testbed's host-* presets) uses the same tools
+# installed on the host instead, best effort (adr/0011), and compares their
+# versions with the ARGs below.
 
 FROM registry.fedoraproject.org/fedora:44
 
@@ -22,6 +25,13 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         rustfmt \
         clippy \
     && dnf clean all
+
+# The versions of QEMU and clang-format the dnf install above gives, which a Host
+# Run compares its own with. Fedora chooses them: the test dev-container-versions,
+# run in this container only (EAC_DEV_CONTAINER), fails when they change.
+ARG QEMU_VERSION=10.2
+ARG CLANG_FORMAT_VERSION=22
+ENV EAC_DEV_CONTAINER=1
 
 # Config Generator (Rust): keep the crate cache and build output in the mounted,
 # git-ignored build/ tree so they survive the throw-away container.

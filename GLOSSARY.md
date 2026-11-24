@@ -83,8 +83,12 @@ The Bus Side tool in its own repository that plays the Rest of Bus around an ECU
 _Avoid_: network simulation tool, rest-bus tool, CANoe
 
 **Dev Container**:
-The container image holding every tool the project needs (compilers, emulator, build tools), in which all commands run.
+The container image holding every tool the project needs (compilers, emulator, build tools), in which commands run for a reference result: a test result counts when it ran there.
 _Avoid_: toolchain image, build box
+
+**Host Run**:
+A build and test run of the Test Bed with the tools installed on the host instead of in the Dev Container; best effort, never the reference: a missing tool skips the tests that need it, and a tool version that differs from the Dev Container's is reported.
+_Avoid_: native build, local build
 
 ## Configuration
 

@@ -8,6 +8,8 @@
 #   eac::target_can      CAN driver for the CanIf Module of an ECU Application: a simulated
 #                        controller on a Bus Channel (Can.h)
 #   EAC_TARGET_EMULATOR  command line that runs a Module Test's ELF when followed by -kernel <elf>
+#   EAC_TARGET_EMULATOR_TOOL  the variable holding the emulator program: what tests running it NEED
+#                        (eac_add_test(), cmake/Tools.cmake)
 #   eac_target_ecu_emulator()  command line that runs an ECU Application (Bus Channels)
 
 set(EAC_TARGET_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -115,7 +117,11 @@ set_property(TARGET eac_target_runtime APPEND PROPERTY
 set(EAC_TARGET_DESCRIPTION "${EAC_TARGET_DIR}/target.star")
 
 # ---- emulator ----------------------------------------------------------------
-find_program(EAC_QEMU qemu-system-arm REQUIRED)
+eac_find_tool(EAC_QEMU qemu-system-arm NEEDED_BY "the Module Tests and Black-box Tests")
+set(EAC_TARGET_EMULATOR_TOOL EAC_QEMU)
+eac_program_version(_qemu_version "${EAC_QEMU}" --version "version ([0-9][0-9.]*)")
+eac_container_version(_container_qemu QEMU_VERSION)
+eac_tool_version("QEMU" "${_qemu_version}" "${_container_qemu}")
 set(EAC_TARGET_MACHINE
     ${EAC_QEMU} -M mps2-an386
     -display none -monitor none -serial stdio

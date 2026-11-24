@@ -16,12 +16,25 @@
         "EAC_TARGET": "mps2-an386",
         "CMAKE_BUILD_TYPE": "Debug"
       }
+    },
+    {
+      "name": "host-mps2-an386",
+      "inherits": "mps2-an386",
+      "displayName": "QEMU mps2-an386 (Cortex-M4), Host Run: tools installed on the host (adr/0011)",
+      "binaryDir": "${sourceDir}/build/host-mps2-an386",
+      "cacheVariables": {
+        "EAC_HOST_RUN": "ON"
+      }
     }
   ],
   "buildPresets": [
     {
       "name": "mps2-an386",
       "configurePreset": "mps2-an386"
+    },
+    {
+      "name": "host-mps2-an386",
+      "configurePreset": "host-mps2-an386"
     }
   ],
   "testPresets": [
@@ -49,6 +62,21 @@
           "label": "blackbox"
         }
       }
+    },
+    {
+      "name": "host-mps2-an386",
+      "inherits": "mps2-an386",
+      "configurePreset": "host-mps2-an386"
+    },
+    {
+      "name": "host-module-tests",
+      "inherits": "module-tests",
+      "configurePreset": "host-mps2-an386"
+    },
+    {
+      "name": "host-blackbox",
+      "inherits": "blackbox",
+      "configurePreset": "host-mps2-an386"
     }
   ],
   "workflowPresets": [
@@ -100,6 +128,57 @@
         {
           "type": "test",
           "name": "blackbox"
+        }
+      ]
+    },
+    {
+      "name": "host-mps2-an386",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "host-mps2-an386"
+        },
+        {
+          "type": "build",
+          "name": "host-mps2-an386"
+        },
+        {
+          "type": "test",
+          "name": "host-mps2-an386"
+        }
+      ]
+    },
+    {
+      "name": "host-module-tests",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "host-mps2-an386"
+        },
+        {
+          "type": "build",
+          "name": "host-mps2-an386"
+        },
+        {
+          "type": "test",
+          "name": "host-module-tests"
+        }
+      ]
+    },
+    {
+      "name": "host-blackbox",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "host-mps2-an386"
+        },
+        {
+          "type": "build",
+          "name": "host-mps2-an386"
+        },
+        {
+          "type": "test",
+          "name": "host-blackbox"
         }
       ]
     }

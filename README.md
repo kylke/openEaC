@@ -18,6 +18,25 @@ cd openEaC/testbed
 The first run builds the dev image (Fedora, QEMU, xPack Arm GNU toolchain, Rust) and the Config
 Generator. Expected end of output: `100% tests passed`.
 
+### Without Podman: Host Run
+
+The Test Bed also builds and tests with the tools installed on the host (Linux or WSL 2), without the container: best effort, since only a run in the container counts as the reference ([adr/0011](adr/0011-host-runs-are-best-effort.md)). Install:
+
+| Tool | Version in the container | Needed for |
+|------|--------------------------|------------|
+| Arm GNU toolchain `arm-none-eabi-gcc` | `XPACK_GCC_VERSION` in `tools/container/Containerfile`: unpack the same [xPack release](https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases) and add its `bin/` to `PATH` | building (required) |
+| CMake 3.25+, Ninja, Python 3.11+, cargo | any recent | building (required) |
+| `qemu-system-arm` (Debian/Ubuntu: `qemu-system-arm`, Fedora: `qemu-system-arm-core`) | `QEMU_VERSION` | Module Tests, Black-box Tests |
+| Python packages `pytest` and `starlark-pyo3` | `STARLARK_PYO3_VERSION` | Black-box Tests |
+| `clang-format` | `CLANG_FORMAT_VERSION` (major) | `c-formatted` |
+
+```
+cd openEaC/testbed
+cmake --workflow --preset host-mps2-an386     # also host-module-tests, host-blackbox
+```
+
+A missing build tool stops the configure. A missing test tool skips the tests that need it (ctest lists them as skipped, with the reason), and the configure warns for each version that differs from the container's; `c-formatted` is skipped with another clang-format major version, which formats differently. The build goes to `build/host-mps2-an386` (the Config Generator to `build/host-generator`), apart from the container's, and its `<app>-run` scripts run directly on the host.
+
 ## Layout
 
 | Path | What |
@@ -40,7 +59,7 @@ uv run --project tools/netsim netsim rest-of-bus --network testbed/networks/door
     --channel Body=testbed/build/mps2-an386/apps/door/door.can0.sock
 ```
 
-then, also from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run`. The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container. netsim uses the socket's host path, which a Unix socket limits to 107 bytes: keep the checkout path short enough for `<checkout>/testbed/build/mps2-an386/apps/<app>/<app>.can<N>.sock`.
+then, also from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run` (after a Host Run: `testbed/build/host-mps2-an386/apps/door/door-run`, with `build/host-mps2-an386` in netsim's `--channel` too). The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container. netsim uses the socket's host path, which a Unix socket limits to 107 bytes: keep the checkout path short enough for `<checkout>/testbed/build/mps2-an386/apps/<app>/<app>.can<N>.sock`.
 
 ## License
 
