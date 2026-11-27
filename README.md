@@ -52,14 +52,25 @@ A missing build tool stops the configure. A missing test tool skips the tests th
 
 ## Network Simulator
 
-The Network Simulator (`netsim`) is in its own repository; the Black-box Tests use it as the `tools/netsim` submodule. It is the Bus Side of the Bus Channels: it plays the Rest of Bus around an ECU Application running here and prints the Trace. It runs on the host, with [uv](https://docs.astral.sh/uv/) (Python 3.11+). For example, around the Door, once the Test Bed is built, from this repository's root:
+The Network Simulator (`netsim`) is in its own repository; the Black-box Tests use it as the `tools/netsim` submodule. It is the Bus Side of the Bus Channels: it runs ECU Applications built here, plays the Rest of Bus around them and prints the Trace. It runs on the host, with [uv](https://docs.astral.sh/uv/) (Python 3.11+); its README has the details.
+
+netsim names an ECU under test by its **ECU Manifest** (netsim's `spec/ecu-manifest.md`): the ECU it plays, its network, the command that starts it, and which socket is on which bus. Each ECU Application keeps them by hand next to its Config Source: `testbed/apps/door/door.ecu.json` for the container build, `door.host.ecu.json` for a Host Run. A new ECU Application needs its own, and a change to its `implements(buses)` or its Target's controllers needs them updated. For example, around the Door, once the Test Bed is built, from this repository's root:
 
 ```
-uv run --project tools/netsim netsim rest-of-bus --network testbed/networks/door-supplier/door.star --ecu Door \
-    --channel Body=testbed/build/mps2-an386/apps/door/door.can0.sock
+uv run --project tools/netsim netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json            # starts the Door, plays the Bcm, prints the Trace
+uv run --project tools/netsim netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --attach   # the Door is already running (e.g. door-debug)
 ```
 
-then, also from this repository's root, start the Door in the dev container: `tools/dev testbed/build/mps2-an386/apps/door/door-run` (after a Host Run: `testbed/build/host-mps2-an386/apps/door/door-run`, with `build/host-mps2-an386` in netsim's `--channel` too). The Door waits for netsim to connect before it starts. Run netsim on the host, not inside the container. netsim uses the socket's host path, which a Unix socket limits to 107 bytes: keep the checkout path short enough for `<checkout>/testbed/build/mps2-an386/apps/<app>/<app>.can<N>.sock`.
+netsim starts the Door itself, through `tools/dev` for the container build. `--save door.sim.json` also saves the Simulation, which `netsim run door.sim.json` replays. Run netsim on the host, not inside the container. It uses the socket's host path, which a Unix socket limits to 107 bytes: keep the checkout path short enough for `<checkout>/testbed/build/mps2-an386/apps/<app>/<app>.can<N>.sock`.
+
+`netsim gui` serves a GUI on `127.0.0.1`: add ECUs under test by their manifests, start and stop the Simulation, watch its Trace and each ECU's console. A clone does not hold its built front end: build it once on the host, with Node 22 or later (the dev container has no Node), then start it:
+
+```
+(cd tools/netsim/gui && npm ci --ignore-scripts && npm run build)
+uv run --project tools/netsim netsim gui --manifest testbed/apps/door/door.ecu.json
+```
+
+Moving `tools/netsim` to a newer commit needs that build again.
 
 ## License
 

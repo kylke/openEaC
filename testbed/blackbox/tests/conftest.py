@@ -14,6 +14,10 @@ sys.path.insert(0, NETSIM_SRC)
 
 from netsim import Ecu, RestOfBus, load_network  # noqa: E402
 
+# apps/door/config.star: buses = {"Body": "CAN0"}; CAN0 is id 0 in target.star. The
+# Door's hand-written ECU Manifests repeat it (test_manifests.py).
+DOOR_BUSES = {"Body": 0}
+
 SIM_DIR = os.environ.get("EAC_TESTBED_DIR", os.path.join(os.path.dirname(__file__), "..", ".."))
 APPS_DIR = os.environ.get("EAC_APPS_DIR", os.path.join(SIM_DIR, "build", "mps2-an386", "apps"))
 
@@ -42,8 +46,7 @@ def ecu_application(name, buses):
 
 @pytest.fixture
 def door():
-    # apps/door/config.star: buses = {"Body": "CAN0"}; CAN0 is id 0 in target.star.
-    with ecu_application("door", {"Body": 0}) as ecu:
+    with ecu_application("door", DOOR_BUSES) as ecu:
         yield ecu
 
 

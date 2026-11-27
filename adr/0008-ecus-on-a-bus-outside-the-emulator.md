@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009; its Scenarios are replaced by Module Tests (ADR-0010); the Network Simulator now exists, in its own repository, and the Black-box Tests use it
+status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009; its Scenarios are replaced by Module Tests (ADR-0010); the Network Simulator now exists, in its own repository, and the Black-box Tests use it; it names an ECU under test by an ECU Manifest, written by hand
 ---
 
 # ECUs talk to a bus outside the emulator, through Bus Channels
@@ -21,7 +21,7 @@ ECU Applications are tested by **Black-box Tests** on the host (Python, pytest, 
 - **Interrupt-driven driver.** Reception and transmission run in the UART interrupts: `Can_Write` queues a record in a Tx ring (`CAN_BUSY` when full) and the frame is confirmed once its last byte is handed to the UART; received records are delivered to CanIf. The OS owns the vector table, so these are category-2 OS ISRs: the Target Description gives each `can_controller` its interrupts and priority, and the Os Module Generator derives the ISRs of the controllers the Application `implements`. Acknowledgement, arbitration and bus-off belong to the bus side and may come as new record types.
 - **One driver, two far ends.** The Target's CAN driver keeps one controller implementation behind `Can.h`; the build picks its far end per Application: the Scenario interface (`CanSim.h`) for Scenarios, the Bus Channel for ECU Applications.
 - **Time.** Scenarios keep `-icount shift=4,sleep=off` (emulated time, deterministic). ECU Applications run with `-icount shift=auto,sleep=on`: time still follows executed instructions, so ticks cannot pile up, but it keeps up with the host clock while idle, since their peers live on the host and, later, on a real bus.
-- **No ECU manifest.** How to run an ECU follows from its Target's conventions (controller N ↔ chardev `canN`, console on the first serial port) and its Config Source (`implements`), documented in the Target README.
+- **No generated ECU manifest.** How to run an ECU follows from its Target's conventions (controller N ↔ chardev `canN`, console on the first serial port) and its Config Source (`implements`), documented in the Target README. The Network Simulator names an ECU under test by an ECU Manifest, a format it owns (its adr/0002): each ECU Application keeps one per build written by hand next to its Config Source (`apps/<app>/<app>.ecu.json`, `<app>.host.ecu.json` for a Host Run), repeating `implements` and the Target's socket names. Neither the Config Generator nor a Module Generator writes it: a Module Generator writes only its own Module's Config.
 - **Bus Channels are CAN only.** Ethernet will use the emulated controller (LAN9118) through QEMU's network back ends, not this record format.
 
 ## Considered Options
