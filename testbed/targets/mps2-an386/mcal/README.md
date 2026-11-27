@@ -12,7 +12,7 @@ The Os Config installs the controller's interrupts (`can_controller(rx_irq, tx_i
 
 ## Bus Channel
 
-The protocol is `spec/bus-channel.md` (version 2); `src/CanSim.c` implements its ECU side. What this Target adds:
+The protocol is `spec/bus-channel.md` (version 2). Its ECU side is `src/CanSim_Channel.c`, pure code (COBS, the records sent, the records received byte by byte), which `src/CanSim.c` puts on the UART. The test `cansim-channel` (`tests/`) runs it on the Target against the spec's test vectors, read from the spec at build time (`tests/vectors.py`). What this Target adds:
 
 - **UART.** CAN controller `id` N is CMSDK UART N+1 (UART0 is the console). `eac_target_ecu_emulator()` in `target.cmake` serves it as the QEMU chardev `canN` on the socket `<build>/apps/<app>/<app>.canN.sock`, with `server=on,wait=on`; only `can0` is wired, since the Target has one controller (configuring fails when `target.star` declares more). Emulated time runs with `-icount shift=auto,sleep=on`: it keeps up with the host clock while the ECU is idle.
 - **Interrupts.** The UART's Rx and Tx interrupts are the controller's (`target.star`); the Rx interrupt decodes the records, the Tx interrupt sends the queued records one byte at a time.

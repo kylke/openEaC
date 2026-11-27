@@ -23,12 +23,18 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_compile_options($<$<CONFIG:Debug>:-Og> -g3)
 
 include(CTest)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 include(cmake/Eac.cmake)
 # The Target first: its CPU flags apply to every library created after it.
 include(targets/${EAC_TARGET}/target.cmake)
 include(../modules/modules.cmake)
 
 add_subdirectory(libs/module-test)
+
+# Tests of the Target's own code (its drivers), when it has some.
+if(EXISTS "${EAC_TARGET_DIR}/tests/CMakeLists.txt")
+    add_subdirectory("${EAC_TARGET_DIR}/tests" target-tests)
+endif()
 
 # Module Tests (adr/0010): modules/<Name>/tests/<test>/, on this Target.
 eac_add_module_tests()
@@ -43,7 +49,6 @@ endforeach()
 
 # Tests of the Domains and Module Generators, and of the Modules' Upstream copies.
 eac_add_generator_tests()
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 eac_container_version(container_gcc XPACK_GCC_VERSION)
 eac_tool_version("Arm GCC" "${CMAKE_C_COMPILER_VERSION}" "${container_gcc}")
 add_test(NAME upstream-copies-up-to-date

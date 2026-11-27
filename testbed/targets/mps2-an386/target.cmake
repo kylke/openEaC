@@ -11,6 +11,7 @@
 #   EAC_TARGET_EMULATOR_TOOL  the variable holding the emulator program: what tests running it NEED
 #                        (eac_add_test(), cmake/Tools.cmake)
 #   eac_target_ecu_emulator()  command line that runs an ECU Application (Bus Channels)
+#   tests/               (optional) tests of the Target's own code, added by the Test Bed
 
 set(EAC_TARGET_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
@@ -55,7 +56,7 @@ add_library(eac::target_can ALIAS eac_target_can)
 target_include_directories(eac_target_can INTERFACE "${EAC_TARGET_DIR}/mcal/CanSim/include")
 target_link_libraries(eac_target_can INTERFACE eac_module_Common eac::integration)
 set_target_properties(eac_target_can PROPERTIES
-    EAC_CAN_SOURCES "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c"
+    EAC_CAN_SOURCES "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Channel.c"
 )
 
 # The driver's numbers are written by hand in Can.h and CanSim.c: they must be the

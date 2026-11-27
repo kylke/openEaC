@@ -9,6 +9,7 @@
  */
 #include "Can.h"
 #include "CanIf_Cbk.h"
+#include "CanSim_Channel.h"
 #include "Os.h"
 
 /* CMSDK APB UART1 (QEMU mps2-an386: -serial #2). */
@@ -43,21 +44,9 @@
 #define CANSIM_COARSE_32BIT   (0x02u) /* CTRL: 32-bit counter */
 #define CANSIM_COARSE_DIVIDER (256u)
 
-#define CANSIM_PROTOCOL_VERSION     (2u)
-#define CANSIM_RECORD_HELLO         (0x00u)
-#define CANSIM_RECORD_FRAME         (0x01u)
-#define CANSIM_RECORD_HELLO_REQUEST (0x02u)
-#define CANSIM_FLAG_EXTENDED        (0x01u)
-#define CANSIM_FLAG_REMOTE          (0x02u)
-#define CANSIM_CAN_ID_EXTENDED      (0x80000000u) /* Can_IdType: bit 31 marks an extended id */
-#define CANSIM_CAN_ID_MASK          (0x1FFFFFFFu)
-
-/* Frame record: type, can_id (4), flags, length, time_us (4), data (0..8). */
-#define CANSIM_FRAME_HEADER (11u)
-#define CANSIM_RECORD_MAX   (CANSIM_FRAME_HEADER + 8u)
-/* COBS adds one byte per 254 (one here), then the 0x00 delimiter. */
-#define CANSIM_ENCODED_MAX  (CANSIM_RECORD_MAX + 2u)
-#define CANSIM_TX_DEPTH     (8u)
+#define CANSIM_CAN_ID_EXTENDED (0x80000000u) /* Can_IdType: bit 31 marks an extended id */
+#define CANSIM_CAN_ID_MASK     (0x1FFFFFFFu)
+#define CANSIM_TX_DEPTH        (8u)
 
 typedef struct
 {
@@ -73,9 +62,7 @@ static uint8             CanSim_TxCount  = 0u;
 static uint8             CanSim_TxPos    = 0u; /* bytes of the head record handed to the UART */
 static boolean           CanSim_TxActive = FALSE;
 
-static uint8   CanSim_RxBuffer[CANSIM_ENCODED_MAX];
-static uint8   CanSim_RxLength   = 0u;
-static boolean CanSim_RxOverflow = FALSE;
+static CanSim_RxType CanSim_Rx;
 
 static volatile Can_ControllerStateType CanSim_State = CAN_CS_UNINIT;
 
@@ -107,63 +94,6 @@ static uint32 CanSim_TimeUs(void)
     return (uint32)(ticks / CANSIM_TIMER_TICKS_P_US);
 }
 
-/* COBS: out gets the encoded record and its 0x00 delimiter; returns its length. */
-static uint8 CanSim_CobsEncode(const uint8* in, uint8 length, uint8* out)
-{
-    uint8 code_pos = 0u;
-    uint8 code     = 1u;
-    uint8 pos      = 1u;
-    for (uint8 i = 0u; i < length; i++)
-    {
-        if (in[i] == 0u)
-        {
-            out[code_pos] = code;
-            code_pos      = pos;
-            pos++;
-            code = 1u;
-        }
-        else
-        {
-            out[pos] = in[i];
-            pos++;
-            code++;
-        }
-    }
-    out[code_pos] = code;
-    out[pos]      = 0u;
-    return (uint8)(pos + 1u);
-}
-
-/* Decodes a record received without its delimiter: E_NOT_OK if malformed. */
-static Std_ReturnType CanSim_CobsDecode(const uint8* in, uint8 length, uint8* out, uint8* out_length)
-{
-    uint8 i = 0u;
-    uint8 n = 0u;
-    while (i < length)
-    {
-        uint8 code = in[i];
-        /* The last group ends exactly at length (the delimiter is stripped). */
-        if ((code == 0u) || ((uint16)i + code > (uint16)length))
-        {
-            return E_NOT_OK;
-        }
-        i++;
-        for (uint8 k = 1u; k < code; k++)
-        {
-            out[n] = in[i];
-            n++;
-            i++;
-        }
-        if ((code != 0xFFu) && (i < length))
-        {
-            out[n] = 0u;
-            n++;
-        }
-    }
-    *out_length = n;
-    return E_OK;
-}
-
 /* Interrupts locked: hands the first byte of the head record to the UART; the Tx
  * interrupt sends the rest. */
 static void CanSim_StartTx(void)
@@ -186,11 +116,7 @@ static Std_ReturnType CanSim_Queue(uint8* record, uint8 length, boolean confirm,
     {
         if (confirm == TRUE)
         {
-            uint32 time = CanSim_TimeUs();
-            record[7]   = (uint8)time;
-            record[8]   = (uint8)(time >> 8u);
-            record[9]   = (uint8)(time >> 16u);
-            record[10]  = (uint8)(time >> 24u);
+            CanSim_SetRecordTime(record, CanSim_TimeUs());
         }
         CanSim_RecordType* slot = &CanSim_TxQueue[(CanSim_TxHead + CanSim_TxCount) % CANSIM_TX_DEPTH];
         slot->length            = CanSim_CobsEncode(record, length, slot->bytes);
@@ -208,18 +134,17 @@ static Std_ReturnType CanSim_Queue(uint8* record, uint8 length, boolean confirm,
  * queue is full, the bus side asks again. */
 static void CanSim_SendHello(void)
 {
-    uint8 hello[] = {CANSIM_RECORD_HELLO, CANSIM_PROTOCOL_VERSION, CAN_SIM_CONTROLLER};
-    (void)CanSim_Queue(hello, (uint8)sizeof(hello), FALSE, 0u);
+    uint8 hello[CANSIM_HELLO_LENGTH];
+    (void)CanSim_Queue(hello, CanSim_HelloRecord(CAN_SIM_CONTROLLER, hello), FALSE, 0u);
 }
 
 static void CanSim_ChannelInit(void)
 {
     SuspendAllInterrupts();
-    CanSim_TxHead         = 0u;
-    CanSim_TxCount        = 0u;
-    CanSim_TxActive       = FALSE;
-    CanSim_RxLength       = 0u;
-    CanSim_RxOverflow     = FALSE;
+    CanSim_TxHead   = 0u;
+    CanSim_TxCount  = 0u;
+    CanSim_TxActive = FALSE;
+    CanSim_RxInit(&CanSim_Rx);
     CANSIM_COARSE_CTRL    = 0u;
     CANSIM_COARSE_LOAD    = 0xFFFFFFFFu;
     CANSIM_COARSE_CTRL    = CANSIM_COARSE_ENABLE | CANSIM_COARSE_DIV_256 | CANSIM_COARSE_32BIT;
@@ -264,21 +189,14 @@ static void CanSim_ChannelFlush(void)
 /* E_OK, or CAN_BUSY when the queue is full. */
 static Std_ReturnType CanSim_ChannelWrite(const Can_PduType* PduInfo)
 {
-    uint8  record[CANSIM_RECORD_MAX];
-    uint32 id    = PduInfo->id & CANSIM_CAN_ID_MASK;
-    uint8  flags = ((PduInfo->id & CANSIM_CAN_ID_EXTENDED) != 0u) ? CANSIM_FLAG_EXTENDED : 0u;
-    record[0]    = CANSIM_RECORD_FRAME;
-    record[1]    = (uint8)id;
-    record[2]    = (uint8)(id >> 8u);
-    record[3]    = (uint8)(id >> 16u);
-    record[4]    = (uint8)(id >> 24u);
-    record[5]    = flags;
-    record[6]    = PduInfo->length; /* time_us: CanSim_Queue */
-    for (uint8 i = 0u; i < PduInfo->length; i++)
-    {
-        record[CANSIM_FRAME_HEADER + i] = PduInfo->sdu[i];
-    }
-    return CanSim_Queue(record, (uint8)(CANSIM_FRAME_HEADER + PduInfo->length), TRUE, PduInfo->swPduHandle);
+    uint8 record[CANSIM_RECORD_MAX];
+    uint8 length = CanSim_FrameRecord(
+        PduInfo->id & CANSIM_CAN_ID_MASK,
+        ((PduInfo->id & CANSIM_CAN_ID_EXTENDED) != 0u) ? TRUE : FALSE,
+        PduInfo->sdu,
+        PduInfo->length,
+        record); /* time_us: CanSim_Queue */
+    return CanSim_Queue(record, length, TRUE, PduInfo->swPduHandle);
 }
 
 const Can_ConfigType Can_Config = {0u};
@@ -357,36 +275,6 @@ static Std_ReturnType CanSim_Receive(Can_IdType id, const uint8* data, uint8 len
     return result;
 }
 
-static void CanSim_HandleRecord(void)
-{
-    uint8 record[CANSIM_ENCODED_MAX];
-    uint8 length = 0u;
-    if (CanSim_CobsDecode(CanSim_RxBuffer, CanSim_RxLength, record, &length) != E_OK)
-    {
-        /* Not a record: dropped. */
-    }
-    else if ((length == 1u) && (record[0] == CANSIM_RECORD_HELLO_REQUEST))
-    {
-        CanSim_SendHello();
-    }
-    else if (
-        (length >= CANSIM_FRAME_HEADER) && (record[0] == CANSIM_RECORD_FRAME) && (record[6] <= 8u)
-        && (length == (CANSIM_FRAME_HEADER + record[6])) && ((record[5] & CANSIM_FLAG_REMOTE) == 0u))
-    {
-        Can_IdType id = (Can_IdType)record[1] | ((Can_IdType)record[2] << 8u) | ((Can_IdType)record[3] << 16u)
-                        | ((Can_IdType)record[4] << 24u);
-        if ((record[5] & CANSIM_FLAG_EXTENDED) != 0u)
-        {
-            id |= CANSIM_CAN_ID_EXTENDED;
-        }
-        (void)CanSim_Receive(id, &record[CANSIM_FRAME_HEADER], record[6]);
-    }
-    else
-    {
-        /* Other records (hello, remote frames, unknown types) are ignored. */
-    }
-}
-
 void Can_CAN0_RxInterrupt(void);
 void Can_CAN0_TxInterrupt(void);
 
@@ -395,24 +283,20 @@ void Can_CAN0_RxInterrupt(void)
     CANSIM_UART_INT = CANSIM_INT_RX;
     while ((CANSIM_UART_STATE & CANSIM_UART_RXFULL) != 0u)
     {
-        uint8 byte = (uint8)CANSIM_UART_DATA;
-        if (byte == 0u)
+        CanSim_RxFrameType frame;
+        CanSim_RxKindType  kind = CanSim_RxByte(&CanSim_Rx, (uint8)CANSIM_UART_DATA, &frame);
+        if (kind == CANSIM_RX_HELLO_REQUEST)
         {
-            if ((CanSim_RxOverflow == FALSE) && (CanSim_RxLength > 0u))
-            {
-                CanSim_HandleRecord();
-            }
-            CanSim_RxLength   = 0u;
-            CanSim_RxOverflow = FALSE;
+            CanSim_SendHello();
         }
-        else if (CanSim_RxLength < CANSIM_ENCODED_MAX)
+        else if (kind == CANSIM_RX_FRAME)
         {
-            CanSim_RxBuffer[CanSim_RxLength] = byte;
-            CanSim_RxLength++;
+            Can_IdType id = (frame.extended == TRUE) ? (frame.can_id | CANSIM_CAN_ID_EXTENDED) : frame.can_id;
+            (void)CanSim_Receive(id, frame.data, frame.length);
         }
         else
         {
-            CanSim_RxOverflow = TRUE;
+            /* no record ended, or it asks nothing */
         }
     }
 }
