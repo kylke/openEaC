@@ -10,8 +10,6 @@
 #   eac_host_run_check_build_tools()     (before project()) stop when a build tool is missing
 #   eac_find_tool(<var> <program> NEEDED_BY <what>)
 #                                        find a tool tests run
-#   eac_find_python_modules(<var> <description> <module...> NEEDED_BY <what>)
-#                                        the Python interpreter, when it imports every module
 #   eac_skip_tool(<var> <reason>)        (Host Run) the tests that need <var> are skipped
 #   eac_add_test(NAME <name> [NEEDS <var...>] COMMAND <command...>)
 #                                        add_test(), or a skipped test when a needed tool is not usable
@@ -67,23 +65,6 @@ function(eac_find_tool var program)
         eac_skip_tool(${var} "${program} not found")
         message(WARNING "Host Run: ${program} not found: skipping ${ARG_NEEDED_BY}")
     endif()
-endfunction()
-
-function(eac_find_python_modules var description)
-    cmake_parse_arguments(ARG "" "NEEDED_BY" "" ${ARGN})
-    list(JOIN ARG_UNPARSED_ARGUMENTS ", " modules)
-    execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import ${modules}"
-        RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
-    if(result EQUAL 0)
-        set(${var} "${Python3_EXECUTABLE}" PARENT_SCOPE)
-        return()
-    endif()
-    set(${var} "${var}-NOTFOUND" PARENT_SCOPE)
-    if(NOT EAC_HOST_RUN)
-        message(FATAL_ERROR "${Python3_EXECUTABLE} cannot import ${modules}: the dev container has them (run through tools/dev)")
-    endif()
-    eac_skip_tool(${var} "${description} not found by ${Python3_EXECUTABLE}")
-    message(WARNING "Host Run: ${Python3_EXECUTABLE} cannot import ${modules} (${description}): skipping ${ARG_NEEDED_BY}")
 endfunction()
 
 function(eac_skip_tool var reason)

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Black-box Tests of the ECU Applications (adr/0008), on the Network Simulator's
+# library (netsim-core, the tools/netsim submodule: the submodule commit is the
+# pin). netsim keeps a copy of these tests (examples/openeac-blackbox/), built
+# by its CI against its API: take changes from there when moving tools/netsim.
+[package]
+name = "blackbox"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.95"
+publish = false
+license = "Apache-2.0"
+
+# A workspace of its own, as openEaC's generator/ and netsim stay separate.
+[workspace]
+
+[dev-dependencies]
+netsim-core = { path = "../../tools/netsim/rust/netsim-core" }
+regex = { version = "=1.13.1", default-features = false, features = ["std", "unicode", "perf"] }
