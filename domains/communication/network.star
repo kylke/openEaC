@@ -74,7 +74,7 @@ def _name(kind, name):
 
 def _pow2(n):
     """2 to the power n. Not 1 << n: starlark-rust, the engine of the Config
-    Generator and of starlark-pyo3, gives a negative number when a shift result
+    Generator and of the Network Simulator, gives a negative number when a shift result
     falls between 2^31 and 2^32 (1 << 31 == -2147483648)."""
     value = 1
     for _ in range(n):
