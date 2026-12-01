@@ -26,7 +26,8 @@ set(EAC_MODULE_UPSTREAM_OPTIONS -Wall -Wno-error)
 # run directly. Its cargo build tree is CARGO_TARGET_DIR (set by the dev
 # container), or build/generator at the repository root; for a Host Run
 # (EAC_HOST_RUN, adr/0011), build/host-generator, never shared with the dev
-# container's: a binary built there may not run on the host.
+# container's: a binary built there may not run on the host. The Black-box Tests
+# build in the same tree (testbed/blackbox/CMakeLists.txt).
 set(EAC_GENERATOR_DIR "${EAC_MODULES_DIR}/../generator")
 cmake_path(NORMAL_PATH EAC_GENERATOR_DIR)
 if(EAC_HOST_RUN)

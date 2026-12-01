@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Development image for openEaC: QEMU + Arm bare-metal toolchain + CMake/Ninja
-# + Rust (Config Generator).
+# + Rust (Config Generator, Black-box Tests).
 # Build and use it through tools/dev. It is the reference: a test result counts
 # when it ran here. A Host Run (testbed's host-* presets) uses the same tools
 # installed on the host instead, best effort (adr/0011), and compares their
@@ -30,8 +30,8 @@ RUN dnf install -y --setopt=install_weak_deps=False \
 ARG QEMU_VERSION=10.2
 ENV EAC_DEV_CONTAINER=1
 
-# Config Generator (Rust): keep the crate cache and build output in the mounted,
-# git-ignored build/ tree so they survive the throw-away container.
+# Rust (Config Generator, Black-box Tests): keep the crate cache and build output
+# in the mounted, git-ignored build/ tree so they survive the throw-away container.
 ENV CARGO_HOME=/work/build/cargo \
     CARGO_TARGET_DIR=/work/build/generator
 

@@ -15,8 +15,8 @@ cd openEaC/testbed
 ../tools/dev cmake --workflow --preset mps2-an386
 ```
 
-The first run builds the dev image (Fedora, QEMU, xPack Arm GNU toolchain, Rust) and the Config
-Generator. Expected end of output: `100% tests passed`.
+The first run builds the dev image (Fedora, QEMU, xPack Arm GNU toolchain, Rust), the Config
+Generator and the Black-box Tests. Expected end of output: `100% tests passed`.
 
 ### Without Podman: Host Run
 
@@ -25,7 +25,8 @@ The Test Bed also builds and tests with the tools installed on the host (Linux o
 | Tool | Version in the container | Needed for |
 |------|--------------------------|------------|
 | Arm GNU toolchain `arm-none-eabi-gcc` | `XPACK_GCC_VERSION` in `tools/container/Containerfile`: unpack the same [xPack release](https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases) and add its `bin/` to `PATH` | building (required) |
-| CMake 3.25+, Ninja, Python 3.11+, cargo | any recent | building (required) |
+| CMake 3.25+, Ninja, Python 3.11+ | any recent | building (required) |
+| Rust 1.95+ (`cargo`) | Fedora's | building (required): the Config Generator and the Black-box Tests |
 | `qemu-system-arm` (Debian/Ubuntu: `qemu-system-arm`, Fedora: `qemu-system-arm-core`) | `QEMU_VERSION` | Module Tests, Black-box Tests |
 | `clang-format`, exactly `CLANG_FORMAT_VERSION`: `pip install clang-format==<version>` | the same (pinned) | `c-formatted` |
 
