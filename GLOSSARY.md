@@ -79,7 +79,7 @@ A host-side test that runs an ECU Application in the emulator and checks only wh
 _Avoid_: system test, HIL test
 
 **Network Simulator**:
-The Bus Side tool in its own repository that plays the Rest of Bus around an ECU Application from the network model and shows the Frames on the bus; later it runs a network of several ECU Applications.
+The Bus Side tool in its own repository that plays the Rest of Bus around one or more ECU Applications from the network model and shows the Frames on the bus (the Trace).
 _Avoid_: network simulation tool, rest-bus tool, CANoe
 
 **Dev Container**:
