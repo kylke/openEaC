@@ -6,8 +6,8 @@
  * Checked: the states Can_SetControllerMode and Can_Write accept, the queue of
  * mcal/README.md (8 records waiting, CAN_BUSY when they all are; the hello of
  * Can_Init takes one), confirmations in the order written, and that stopping the
- * controller drops the frames waiting and the one on its way out, unconfirmed
- * (spec/bus-channel.md, section 7).
+ * controller drops the frames waiting, unconfirmed, while the one on its way out
+ * finishes, unconfirmed too (spec/bus-channel.md, section 7).
  */
 #include "Can.h"
 #include "CanIf_Cbk.h"
