@@ -12,7 +12,9 @@
 //!
 //! Domains and Module Generators may `load("//domains/<path>.star", ...)`: shared
 //! Starlark of the Domains (e.g. their defaults, or the network model), evaluated
-//! once. Module Generators may also `load("@<Module>", ...)` from their depends.
+//! once; a Config Source or Network Description loading such a file by its path
+//! (e.g. `network.star`) gets that same module. Module Generators may also
+//! `load("@<Module>", ...)` from their depends.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -302,7 +304,9 @@ fn parse(path: &Path) -> Result<AstModule> {
 }
 
 /// `load()` for Config Sources: other Config Source files (e.g. a Network Description),
-/// relative to the loading file's directory.
+/// relative to the loading file's directory. A file under `domains/` (e.g. the network
+/// model a Network Description loads) is the one Domains and Module Generators load,
+/// evaluated once.
 struct UserLoader<'a> {
     engine: &'a Engine,
     dir: PathBuf,
@@ -313,7 +317,12 @@ impl FileLoader for UserLoader<'_> {
         if path.starts_with('@') {
             return Err(starlark::Error::new_other(anyhow!("a Config Source cannot load a Module Generator ({path})")));
         }
-        self.engine.eval_user_file(&self.dir.join(path)).map_err(starlark::Error::new_other)
+        let file = self.dir.join(path);
+        let result = match self.engine.under_domains(&file) {
+            Some(relative) => self.engine.domain_library(&relative),
+            None => self.engine.eval_user_file(&file),
+        };
+        result.map_err(starlark::Error::new_other)
     }
 }
 
@@ -421,6 +430,13 @@ impl Engine {
         let frozen = frozen?;
         self.lib_cache.borrow_mut().insert(path, frozen.clone());
         Ok(frozen)
+    }
+
+    /// `file`'s path relative to `domains/`, when it is an existing `.star` file there.
+    fn under_domains(&self, file: &Path) -> Option<String> {
+        let file = file.canonicalize().ok().filter(|f| f.extension().is_some_and(|e| e == "star"))?;
+        let root = self.domains_root.canonicalize().ok()?;
+        file.strip_prefix(root).ok().map(|r| r.to_string_lossy().into_owned())
     }
 
     /// Evaluates a Domain or Module Generator file into a frozen module.
@@ -733,6 +749,25 @@ def generate(objects):
         let config = dir.write("config2.star", "_LIMIT\n");
         let message = error_of(engine.run_file(&config, Role::Config));
         assert!(message.contains("Variable `_LIMIT` not found"), "{message}");
+    }
+
+    #[test]
+    fn a_config_source_loading_a_file_of_domains_gets_the_one_evaluated_module() {
+        let dir = TempDir::new();
+        // The top-level declare() counts the evaluations of the shared file.
+        dir.write("domains/d/shared.star", "declare(\"evaluated\")\nLIMIT = 3\n");
+        dir.write("domains/d/domain.star", "load(\"//domains/d/shared.star\", _LIMIT = \"LIMIT\")\n");
+        dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
+        dir.write(
+            "modules/M/generator/module.star",
+            "def generate(objects):\n    return {\"a.h\": (\"a.h.j2\", {\"n\": len(objects[\"evaluated\"])})}\n",
+        );
+        let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
+        let engine = Engine::new(&dir.path().join("domains"), vec![module]).expect("engine");
+        dir.write("networks/net.star", "load(\"../domains/d/shared.star\", \"LIMIT\")\nNET = LIMIT\n");
+        let config = dir.write("apps/a/config.star", "load(\"../../networks/net.star\", \"NET\")\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        assert_eq!(engine.generate().expect("generates")["M"]["a.h"].context["n"], 1);
     }
 
     #[test]
