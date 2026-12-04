@@ -6,7 +6,7 @@
  * ECU side builds the same record from its fields (hello, frame), and receives
  * from its wire bytes what it asks (a frame with its fields, a hello request; a
  * hello is ignored). Each dropped vector asks nothing, and leaves the receiver
- * ready for the next record.
+ * ready for the next record; so do an overlong run and empty records (section 3).
  */
 #include "CanSim_Channel.h"
 #include "CanSim_Vectors.h"
@@ -117,6 +117,24 @@ static void CanSimTest_CheckOverlong(void)
     CanSimTest_CheckNextIsTaken(&rx);
 }
 
+/* Spec section 3: an empty record (two 0x00 in a row) is ignored, and a 0x00
+ * alone, sent to start at a record boundary, does not break the next record. */
+static void CanSimTest_CheckEmptyRecords(void)
+{
+    static const uint8 empty[] = {0x00u, 0x00u, 0x00u};
+    CanSim_RxType      rx;
+    CanSim_RxFrameType frame;
+    ModuleTest_Log("empty records");
+    CanSim_RxInit(&rx);
+    for (uint8 i = 0u; i < (uint8)sizeof(empty); i++)
+    {
+        MODULE_TEST_CHECK(CanSim_RxByte(&rx, empty[i], &frame) == CANSIM_RX_NONE);
+    }
+    CanSimTest_CheckNextIsTaken(&rx);
+    MODULE_TEST_CHECK(CanSim_RxByte(&rx, 0x00u, &frame) == CANSIM_RX_NONE);
+    CanSimTest_CheckNextIsTaken(&rx);
+}
+
 int main(void)
 {
     for (uint8 i = 0u; i < CANSIMTEST_COUNT(CanSimTest_Valid); i++)
@@ -128,6 +146,7 @@ int main(void)
         CanSimTest_CheckDropped(&CanSimTest_Dropped[i]);
     }
     CanSimTest_CheckOverlong();
+    CanSimTest_CheckEmptyRecords();
     ModuleTest_LogValue(
         "cansim-channel: vectors ",
         (uint32)(CANSIMTEST_COUNT(CanSimTest_Valid) + CANSIMTEST_COUNT(CanSimTest_Dropped)));
