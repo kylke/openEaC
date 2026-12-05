@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Development Domain: the defaults of development() and the accessor every reader
-# uses, so a default is written once (adr/0005). Loaded by domain.star and by
-# Module Generators; it defines no Config Source built-in.
+# uses, so a default is written once (adr/0005). Loaded by domain.star and by the
+# Module Generators and Rules that read development(); it defines no Config
+# Source built-in.
 
 DEFAULTS = struct(error_detection = True, version_info_apis = False, halt = None)
 

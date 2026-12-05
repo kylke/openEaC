@@ -105,7 +105,7 @@ One thing a Built-in declares (a task, an alarm, a Frame…), of one kind, remem
 _Avoid_: element, container (the AUTOSAR word), entry
 
 **Domain**:
-A group of related Config Source built-ins (e.g. OS: tasks and alarms; Communication: buses, ECUs, Frames, Signals) and the rules between the objects they declare, independent of any Module; several Module Generators may read the same Domain.
+A group of related Config Source built-ins (e.g. OS: tasks and alarms; Communication: buses, ECUs, Frames, Signals) and the Rules between the objects they declare, independent of any Module; several Module Generators may read the same Domain.
 _Avoid_: module (when the built-ins are meant), layer, plugin
 
 **Policy**:

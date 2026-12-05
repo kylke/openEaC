@@ -9,7 +9,7 @@ EasyXMen's COM (`impl/BSWCode/Com`, AUTOSAR 4.9) with the Upstream reference man
 
 ## AUTOSAR features (adr/0006)
 
-Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_COM`, chapter 10. Times are converted to main function periods; one that is not a whole number of periods is an error.
+Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_COM`, chapter 10. Times are converted to main function periods: one that is not a whole number of periods is refused (Rules `communication/periods-multiple-of-main` and `communication/timeouts-multiple-of-main`), and so is one above 65535 periods, which Com keeps in 16 bits (`Com/cycles-fit`).
 
 | AUTOSAR container / parameter | Here | How |
 |---|---|---|

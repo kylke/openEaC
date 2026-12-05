@@ -12,14 +12,14 @@ So the Config Generator runs two phases, and offers an API for each:
 
    ```python
    rule(
-       name = "alarm-event-on-extended-task",
+       name = "alarm-event-of-task",
        reads = ["alarm", "task"],
        autosar = ["SWS_Os_xxxxx"],   # optional: the requirements it enforces
-       check = _alarm_event_on_extended_task,   # fn(objects), reports with error(obj, msg)
+       check = _alarm_event_of_task,   # fn(objects), reports with error(obj, msg)
    )
    ```
 
-   The Validation of a Module runs, in two stages, every Domain Rule, then (only if those passed, so they may assume valid Domain objects) the Module's own Rules and those of the Modules in its `depends`, transitively. Within a stage every Rule runs: all errors are collected and reported sorted by location, each followed by its Rule (`[Os/task-priority-range]`). Rules of one stage do not assume another Rule passed.
+   The Validation of a Module runs, in two stages, every Domain Rule, then (only if those passed, so they may assume valid Domain objects) the Module's own Rules and those of the Modules in its `depends`, transitively. Within a stage every Rule runs: all errors are collected and reported sorted by location, each followed by its Rule (`[Os/task-priority]`). Rules of one stage do not assume another Rule passed.
 2. **Generation.** A Module Generator declares `generator(reads = [...], generate = fn)`. The Config Generator refuses to generate a Module whose Validation has not passed in this run, and refuses `error()` during Generation: a condition on the Config Source is a Rule. `fail()` remains for internal bugs. AUTOSAR properties of values only the generator computes (handle ids zero-based and consecutive, each Rx Pdu's HRH on its own controller) are asserted by the Module Generator's `tests/*.star` on `generate()`'s output, not by Rules.
 
 Both phases hand a function only the objects of the kinds it declares in `reads`; asking for another kind is an error, never an empty list. A helper loaded from another Module (PduR's `ecu_frames`) sees the kinds of its caller, which must declare them.

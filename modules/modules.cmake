@@ -252,7 +252,8 @@ function(eac_module_generator_args out)
 endfunction()
 
 # eac_add_generator_tests(): the Config Generator's unit tests, and one test per
-# Domain and per Module Generator with tests/*.star.
+# Domain and per Module Generator with tests/*.star; with a rules.star, it also
+# fails when one of its Rules no assert_fails makes fail (--covers, adr/0012).
 function(eac_add_generator_tests)
     eac_add_generator_unit_tests()
     file(GLOB domain_dirs LIST_DIRECTORIES true "${EAC_DOMAINS_DIR}/*")

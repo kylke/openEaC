@@ -453,10 +453,11 @@ fn test_natives(builder: &mut GlobalsBuilder) {
         Ok(NoneType)
     }
 
-    /// Makes the Application of this test a Module Test, or not (`module_test()`).
+    /// Makes the Application of this test a Module Test, or not (`module_test()`);
+    /// Modules validated before must be validated again (their Rules may ask).
     #[allow(clippy::unnecessary_wraps)] // the form #[starlark_module] expects
     fn set_module_test(#[starlark(require = pos)] value: bool, eval: &mut Evaluator) -> anyhow::Result<NoneType> {
-        engine(eval).module_test.set(value);
+        engine(eval).set_module_test(value);
         Ok(NoneType)
     }
 
@@ -519,8 +520,9 @@ fn parse(path: &Path) -> Result<AstModule> {
     AstModule::parse(&path.display().to_string(), text, &dialect()).map_err(|e| anyhow!("{e}"))
 }
 
-/// `load()` for Config Sources: other Config Source files (e.g. a Network Description),
-/// relative to the loading file's directory.
+/// `load()` for Target Descriptions, Config Sources and test files: other such files
+/// (e.g. a Network Description, or a helper the tests share), relative to the
+/// loading file's directory.
 struct UserLoader<'a> {
     engine: &'a Engine,
     dir: PathBuf,
@@ -809,7 +811,8 @@ impl Engine {
         }
     }
 
-    /// Evaluates a Target Description, Config Source or Network Description file.
+    /// Evaluates a Target Description, a Config Source, or a file one of them or a
+    /// test loads (e.g. a Network Description).
     fn eval_user_file(&self, path: &Path) -> Result<FrozenModule> {
         let ast = parse(path)?;
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
@@ -826,7 +829,8 @@ impl Engine {
         })
     }
 
-    /// Marks the Application as a Module Test (`module_test()` in Starlark).
+    /// Marks the Application as a Module Test (`module_test()` in Starlark); the
+    /// Modules validated before must be validated again.
     pub fn set_module_test(&self, value: bool) {
         self.module_test.set(value);
         self.validated.borrow_mut().clear();

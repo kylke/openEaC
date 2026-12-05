@@ -6,7 +6,7 @@
 # Reads the Communication Domain. Every Frame the Application's ECU sends or
 # receives carries one PDU (network.star, language 1), which is one Pdu in every
 # layer: ecu_frames() assigns their handle ids, and the Com and CanIf Module
-# Generators load it, so the layers agree.
+# Generators (and Com's Rules) load it, so the layers agree.
 #
 # Routes are 1:1 interface routes: Com -> CanIf for sent Frames, CanIf -> Com for
 # received ones. PduR source ids are the sent Frames then the received ones; its

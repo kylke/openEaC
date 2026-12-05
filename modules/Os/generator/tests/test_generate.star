@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# Os Module Generator: kernel limits, generated objects, ids and derived values.
+# Os Module Generator: the kernel's limits (its Rules, run by generate()'s
+# Validation), generated objects, ids and derived values.
 # generate("Os") returns {file: [template, context]}.
 
 load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
@@ -164,8 +165,8 @@ def test_32_events_pass():
 
 def test_errors_of_an_object_point_at_its_line():
     a_target()
-    task(name = "A", priority = 0)  # line 167
-    assert_fails(lambda: generate("Os"), "test_generate.star:167:")
+    task(name = "A", priority = 0)  # line 168
+    assert_fails(lambda: generate("Os"), "test_generate.star:168:")
 
 # Upper limits.
 
