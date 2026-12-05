@@ -293,6 +293,16 @@ def test_timeout_settings_need_a_timeout():
     receive(signal = "Lock", on_timeout = "init")
     assert_fails(check, "receive `Lock`: timeout_notify and on_timeout need a timeout: `Door`'s receiver of the Signal has no timeout_ms in the network")
 
+def test_on_timeout_is_known():
+    _application(net = _timed())
+    receive(signal = "Lock", on_timeout = "reset")
+    assert_fails(check, "receive `Lock`: unknown on_timeout `reset` (use keep, init)")
+
+def test_an_unknown_on_timeout_is_named_even_without_a_timeout():
+    _application()
+    receive(signal = "Lock", on_timeout = "reset")
+    assert_fails(check, "receive `Lock`: unknown on_timeout `reset` (use keep, init)")
+
 def test_notify_is_a_c_function():
     _application()
     receive(signal = "Lock", notify = "lock changed")

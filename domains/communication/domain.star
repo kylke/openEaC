@@ -143,7 +143,7 @@ def _check(objects):
             error(r, "receive: `%s` is not a receiver of signal `%s`" % (role.ecu, r.signal))
         _check_function(r, "receive: notify", r.notify)
         _check_function(r, "receive: timeout_notify", r.timeout_notify)
-        if role.ecu not in signals[r.signal].timeout_ms and (r.timeout_notify != None or r.on_timeout != "keep"):
-            error(r, "receive `%s`: timeout_notify and on_timeout need a timeout: `%s`'s receiver of the Signal has no timeout_ms in the network" % (r.signal, role.ecu))
         if r.on_timeout not in ON_TIMEOUT:
             error(r, "receive `%s`: unknown on_timeout `%s` (use %s)" % (r.signal, r.on_timeout, ", ".join(ON_TIMEOUT)))
+        if role.ecu not in signals[r.signal].timeout_ms and (r.timeout_notify != None or r.on_timeout != "keep"):
+            error(r, "receive `%s`: timeout_notify and on_timeout need a timeout: `%s`'s receiver of the Signal has no timeout_ms in the network" % (r.signal, role.ecu))
