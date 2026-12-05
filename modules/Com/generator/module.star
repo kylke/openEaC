@@ -69,9 +69,26 @@ def _pack(f, values):
                 data[b // 8] = data[b // 8] | (1 << (b % 8))
     return data
 
+def cycle_counts(frames):
+    """Every value Com keeps in main function periods, by key: the period of each
+    Tx I-PDU that has one ("period:<pdu>"), the timeout of each Rx Signal the ECU
+    monitors ("timeout:<signal>"). The generator converts only these, and Com's
+    Rule cycles-fit checks each one fits in 16 bits. frames: ecu_frames()."""
+    counts = {}
+    if not frames:
+        return counts
+    for f in frames.tx:
+        if f.period_ms != None:
+            counts["period:" + f.pdu] = struct(at = f, what = "pdu `%s`: period_ms" % f.pdu, ms = f.period_ms)
+    for f in frames.rx:
+        for s in f.signals:
+            if frames.ecu in s.timeout_ms:
+                counts["timeout:" + s.name] = struct(at = s, what = "signal `%s`: timeout_ms" % s.name, ms = s.timeout_ms[frames.ecu])
+    return counts
+
 def _cycles(ms, period):
     """ms in main function periods. The Communication Domain's Rules make ms a
-    positive multiple of the period; Com's own Rule keeps it within 16 bits."""
+    positive multiple of the period; Com's Rule cycles-fit keeps it within 16 bits."""
     return ms // period
 
 def _c_value(s, kind):
@@ -90,6 +107,7 @@ def _generate(objects):
     policy = development_policy(objects)
     period = communication_settings(objects).main_period_ms
     receive = {r.signal: r for r in objects.receive}
+    counts = cycle_counts(frames)
 
     # Value buffers: Rx Signals first, then Tx Signals, by type.
     buffers = {k: [] for k in BUFFERS}
@@ -132,12 +150,12 @@ def _generate(objects):
                 base = entry,
                 notify = r.notify if r else None,
             ))
-            timeout_ms = s.timeout_ms.get(frames.ecu)
-            if timeout_ms != None:
+            counted = counts.get("timeout:" + s.name)
+            if counted != None:
                 timeouts.append(struct(
                     signal = len(rx_signals) - 1,
                     name = s.name,
-                    cycles = _cycles(timeout_ms, period),
+                    cycles = _cycles(counted.ms, period),
                     action = "COM_TIMEOUT_ACTION_REPLACE" if r and r.on_timeout == "init" else "COM_TIMEOUT_ACTION_NONE",
                     notify = r.timeout_notify if r else None,
                 ))
@@ -174,11 +192,12 @@ def _generate(objects):
             "mixed": "COM_TX_MODE_MIXED_WITHOUT_REPETITION",
         }[f.send]
         period_ref = 0
-        if f.period_ms != None:
+        counted = counts.get("period:" + f.pdu)
+        if counted != None:
             period_ref = len(periods)
             periods.append(struct(
                 pdu = f.pdu,
-                cycles = _cycles(f.period_ms, period),
+                cycles = _cycles(counted.ms, period),
             ))
         tx_ipdus.append(struct(
             name = f.pdu,
