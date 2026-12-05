@@ -60,3 +60,8 @@ def test_five_files():
     assert_eq(sorted(generate("CanIf").keys()), [
         "CanIf_Cfg.c", "CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_PBcfg.c", "CanIf_PBcfg.h",
     ])
+
+def test_error_detection_and_version_info_follow_the_project_policy():
+    assert_eq((_context()["dev_error_detect"], _context()["version_info_api"]), (True, False))  # development()'s defaults
+    development(error_detection = False, version_info_apis = True)
+    assert_eq((_context()["dev_error_detect"], _context()["version_info_api"]), (False, True))
