@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Development Domain: project-wide development policies and the functions told
 # about reported errors (adr/0005). Read by the Det Module Generator; later by
-# every BSW Module Generator (error detection, version info APIs).
+# every BSW Module Generator (error detection, version info APIs). Its Rules are
+# in rules.star (adr/0012).
 
 load("//domains/development/settings.star", _DEFAULTS = "DEFAULTS")
 
@@ -30,30 +31,3 @@ def error_hook(*, function: str, reports: list[str] = REPORTS):
     Hooks are called in declaration order. A development error stops execution
     unless a hook returns E_NOT_OK."""
     declare("error_hook", function = function, reports = reports)
-
-def _check(objects):
-    settings = objects.get("development", [])
-    hooks = objects.get("error_hook", [])
-
-    if len(settings) > 1:
-        error(settings[1], "development() called more than once")
-    for s in settings:
-        if s.halt != None and not is_c_identifier(s.halt):
-            error(s, "halt `%s` is not a C function name" % s.halt)
-
-    hooked_at = {}
-    for h in hooks:
-        if not is_c_identifier(h.function):
-            error(h, "error_hook `%s` is not a C function name" % h.function)
-        if h.function in hooked_at:
-            error(h, "error_hook `%s` already declared (at %s)" % (h.function, hooked_at[h.function]))
-        hooked_at[h.function] = h.location
-        if not h.reports:
-            error(h, "error_hook `%s`: reports must name at least one of %s" % (h.function, ", ".join(REPORTS)))
-        seen = []
-        for r in h.reports:
-            if r not in REPORTS:
-                error(h, "error_hook `%s`: unknown report kind `%s` (use %s)" % (h.function, r, ", ".join(REPORTS)))
-            if r in seen:
-                error(h, "error_hook `%s` lists `%s` twice" % (h.function, r))
-            seen.append(r)

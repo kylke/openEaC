@@ -14,6 +14,6 @@ DEFAULTS = struct(
 
 def os_settings(objects):
     """The Application's os() settings, or the defaults when its Config Source does
-    not call os()."""
-    settings = objects.get("os", [])
+    not call os(). objects: reads `os`."""
+    settings = objects.os
     return settings[0] if settings else DEFAULTS

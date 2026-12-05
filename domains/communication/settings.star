@@ -7,6 +7,6 @@ DEFAULTS = struct(main_period_ms = 10)
 
 def communication_settings(objects):
     """The Application's communication() settings, or the defaults when its Config
-    Source does not call communication()."""
-    settings = objects.get("communication", [])
+    Source does not call communication(). objects: reads `communication`."""
+    settings = objects.communication
     return settings[0] if settings else DEFAULTS

@@ -17,7 +17,12 @@ NET = network(
     ],
 )
 
+def _target():
+    # Every Application has the Os Module, whose Rules need the Target's timer.
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 25000000, system_timer_isr_priority = 2, system_timer_cycles_max = 16777216, isr_priority_max = 15)
+
 def _network():
+    _target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     can_controller(name = "CAN3", id = 3, transmit_object = 4, receive_object = 6)
     implements(network = NET, ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN3"})
@@ -54,9 +59,11 @@ def test_pdus_carry_can_ids_lengths_and_pdur_ids():
     ])
 
 def test_ecum_wakeup_type_is_declared_without_ecum():
+    _target()
     assert_eq(_context()["wakeup_source_type"], True)
 
 def test_five_files():
+    _target()
     assert_eq(sorted(generate("CanIf").keys()), [
         "CanIf_Cfg.c", "CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_PBcfg.c", "CanIf_PBcfg.h",
     ])

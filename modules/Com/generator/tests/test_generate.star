@@ -37,7 +37,12 @@ TIMED = extend(NET, contributor = "door-supplier", ecus = ["Door"], receivers = 
     "Speed": {"Door": receiver(timeout_ms = 100)},
 })
 
+def _target():
+    # Every Application has the Os Module, whose Rules need the Target's timer.
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 25000000, system_timer_isr_priority = 2, system_timer_cycles_max = 16777216, isr_priority_max = 15)
+
 def _network(net = NET):
+    _target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     implements(network = net, ecu = "Door", buses = {"Body": "CAN0"})
     communication(main_period_ms = 10)
@@ -88,6 +93,7 @@ def test_value_buffers_hold_rx_then_tx_signals_by_type():
     assert_eq(buffers["64"], [("Clock", "0x0ULL")])
 
 def test_init_values_use_the_whole_buffer_width():
+    _target()
     net = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
         frame(name = "Wide", bus = "Body", id = 0x120, sender = "Door", period_ms = 100, signals = [
             signal(name = "Max", start_bit = 0, bits = 32, init = 0xFFFFFFFF),
@@ -157,9 +163,11 @@ def test_a_timeout_without_receive_keeps_the_value_silently():
     ])
 
 def test_four_files():
+    _target()
     assert_eq(sorted(generate("Com").keys()), ["Com_Cfg.c", "Com_Cfg.h", "Com_PBcfg.c", "Com_PBcfg.h"])
 
 def test_an_ecu_must_send_and_receive():
+    _target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     only_sends = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door"], frames = [
         frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10),
@@ -168,12 +176,21 @@ def test_an_ecu_must_send_and_receive():
     assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")
 
 def test_an_ecu_that_only_receives_is_refused_at_its_implements():
+    _target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     only_receives = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
         frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10, signals = [
             signal(name = "CmdValue", start_bit = 0, bits = 8, receivers = ["Door"]),
         ]),
     ])
-    implements(network = only_receives, ecu = "Door", buses = {"Body": "CAN0"})  # line 177
+    implements(network = only_receives, ecu = "Door", buses = {"Body": "CAN0"})  # line 186
     assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")
-    assert_fails(lambda: generate("Com"), "test_generate.star:177:")
+    assert_fails(lambda: generate("Com"), "test_generate.star:186:")
+
+def test_periods_and_timeouts_fit_16_bits():
+    _target()
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    late = extend(NET, contributor = "door-supplier", ecus = ["Door"], receivers = {"Lock": {"Door": receiver(timeout_ms = 65536)}})
+    implements(network = late, ecu = "Door", buses = {"Body": "CAN0"})
+    communication(main_period_ms = 1)
+    assert_fails(lambda: generate("Com"), "signal `Lock`: timeout_ms (65536 ms) is more than 65535 main function periods")

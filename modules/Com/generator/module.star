@@ -11,7 +11,7 @@
 # Signals are numbered per direction, Frame by Frame. One Rx and one Tx main
 # function, one Rx and one Tx I-PDU group, one partition.
 
-load("@PduR", "ecu_frames")
+load("@PduR", "ECU_FRAMES_READS", "ecu_frames")
 load("//domains/communication/network.star", "signal_bits")
 load("//domains/communication/settings.star", "communication_settings")
 load("//domains/development/settings.star", "development_policy")
@@ -69,13 +69,10 @@ def _pack(f, values):
                 data[b // 8] = data[b // 8] | (1 << (b % 8))
     return data
 
-def _cycles(obj, what, ms, period):
-    """ms in main function periods. The Communication Domain's _check guarantees
-    that ms is a positive multiple of the period; the 16-bit limit is Com's."""
-    n = ms // period
-    if n > 0xFFFF:
-        error(obj, "%s (%d ms) is more than 65535 main function periods" % (what, ms))
-    return n
+def _cycles(ms, period):
+    """ms in main function periods. The Communication Domain's Rules make ms a
+    positive multiple of the period; Com's own Rule keeps it within 16 bits."""
+    return ms // period
 
 def _c_value(s, kind):
     """The init value as Com stores it: two's complement in the buffer's width."""
@@ -85,17 +82,14 @@ def _c_value(s, kind):
     raw = s.init & _mask(width)
     return hex(raw) + ("ULL" if width == 64 else "u")
 
-def generate(objects):
+def _generate(objects):
     # PduR is in Com's depends (module.toml): always configured with it.
     frames = ecu_frames(objects)
     tx_frames = frames.tx if frames else []
     rx_frames = frames.rx if frames else []
-    if frames and (not tx_frames or not rx_frames):
-        # Upstream Com does not compile without Rx or without Tx I-PDUs.
-        error(objects["implements"][0], "Com needs at least one Frame that `%s` sends and one it receives (not supported yet: an ECU that only sends or only receives)" % frames.ecu)
     policy = development_policy(objects)
     period = communication_settings(objects).main_period_ms
-    receive = {r.signal: r for r in objects.get("receive", [])}
+    receive = {r.signal: r for r in objects.receive}
 
     # Value buffers: Rx Signals first, then Tx Signals, by type.
     buffers = {k: [] for k in BUFFERS}
@@ -143,7 +137,7 @@ def generate(objects):
                 timeouts.append(struct(
                     signal = len(rx_signals) - 1,
                     name = s.name,
-                    cycles = _cycles(s, "signal `%s`: timeout_ms" % s.name, timeout_ms, period),
+                    cycles = _cycles(timeout_ms, period),
                     action = "COM_TIMEOUT_ACTION_REPLACE" if r and r.on_timeout == "init" else "COM_TIMEOUT_ACTION_NONE",
                     notify = r.timeout_notify if r else None,
                 ))
@@ -184,7 +178,7 @@ def generate(objects):
             period_ref = len(periods)
             periods.append(struct(
                 pdu = f.pdu,
-                cycles = _cycles(f, "pdu `%s`: period_ms" % f.pdu, f.period_ms, period),
+                cycles = _cycles(f.period_ms, period),
             ))
         tx_ipdus.append(struct(
             name = f.pdu,
@@ -234,3 +228,5 @@ def generate(objects):
         tx_group = TX_GROUP,
     )
     return {f: (f + ".j2", context) for f in FILES}
+
+generator(reads = ECU_FRAMES_READS + ["development", "communication", "receive"], generate = _generate)
