@@ -177,3 +177,28 @@ def test_an_ecu_that_only_receives_is_refused_at_its_implements():
     implements(network = only_receives, ecu = "Door", buses = {"Body": "CAN0"})  # line 177
     assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")
     assert_fails(lambda: generate("Com"), "test_generate.star:177:")
+
+def _slow(period_ms, timeout_ms):
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    slow = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
+        frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = period_ms),
+        frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10, signals = [
+            signal(name = "Lock", start_bit = 0, bits = 2, receivers = {"Door": receiver(timeout_ms = timeout_ms)}),
+        ]),
+    ])
+    implements(network = slow, ecu = "Door", buses = {"Body": "CAN0"})
+    communication(main_period_ms = 10)
+
+def test_periods_and_timeouts_count_at_most_65535_main_function_periods():
+    _slow(period_ms = 655350, timeout_ms = 655350)
+    ctx = _context()
+    assert_eq([(p["pdu"], p["cycles"]) for p in ctx["periods"]], [("Status", 65535)])
+    assert_eq([(t["name"], t["cycles"]) for t in ctx["timeouts"]], [("Lock", 65535)])
+
+def test_a_period_of_more_than_65535_main_function_periods_is_refused():
+    _slow(period_ms = 655360, timeout_ms = 100)
+    assert_fails(lambda: generate("Com"), "pdu `Status`: period_ms (655360 ms) is more than 65535 main function periods")
+
+def test_a_timeout_of_more_than_65535_main_function_periods_is_refused():
+    _slow(period_ms = 100, timeout_ms = 655360)
+    assert_fails(lambda: generate("Com"), "signal `Lock`: timeout_ms (655360 ms) is more than 65535 main function periods")
