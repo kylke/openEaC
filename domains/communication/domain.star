@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Communication Domain (adr/0005, adr/0008): which ECU of a Network Description an
 # Application implements, and how it uses the Signals it receives. Read by the Com,
-# PduR and CanIf Module Generators.
+# PduR and CanIf Module Generators and Com's Rules, and by the Os Module (the ISRs
+# of the CAN controllers in implements(buses)).
 #
 # The network itself is a plain Starlark value built with network.star (next to
 # this file): a Network Description, possibly extended by Network Extensions

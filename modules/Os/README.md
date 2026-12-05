@@ -2,7 +2,8 @@
 
 EasyXMen's OS kernel (`impl/RTOS/Kernel`, `impl/RTOS/Extend`) and the Ports the Targets use (`impl/RTOS/Portable/Processor/<Port>`), with the Upstream reference manual in `docs/`. `impl/` and `docs/` are copies written by `tools/gather-upstream Os`; never edit them.
 
-- Config Source built-ins: the `os` Domain (`os`, `task`, `alarm`) and the `target` Domain.
+- Config Source built-ins: the `os` Domain (`os`, `task`, `alarm`) and the `target` Domain; the `communication` Domain's `implements(buses)` for the CAN ISRs (below).
+- The Module's Rules (`generator/rules.star`) check the kernel's limits and the names the Module adds, with the values of `generator/kernel.star`, which the Module Generator reads too (adr/0012).
 - The Module Generator adds per core the idle task `Os_IdleTask_Core0`, the system counter `SystemTimer_Core0` and its ISR `Os_SysTimerIsr_Core0`. Single core for now.
 - Category-2 ISRs are derived, not declared (adr/0008): for each CAN controller the Application's ECU is connected to (`implements(buses)`) whose Target Description gives interrupts (`can_controller(rx_irq, tx_irq, isr_priority)`), and when the Application has CanIf (`uses = ["CanIf"]`: the driver is compiled with it) and is an ECU Application (a Module Test has no bus and never links the Target's driver: `module_test()`), the Config installs `Can_<controller>_Rx` and `Can_<controller>_Tx`, whose bodies call the driver's `Can_<controller>_RxInterrupt()` and `Can_<controller>_TxInterrupt()`. An `isr()` built-in for application interrupts is not supported yet.
 - A Target provides `eac::target_os` with the `EAC_OS_PORT` and `EAC_OS_OWN_SOURCES` (MCU Layer) properties; the project provides `eac::integration` (`Os_MemMap.h`, `Os_Arti.h`, `Ioc.h`).

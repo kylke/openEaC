@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Development Domain: project-wide development policies and the functions told
-# about reported errors (adr/0005). Read by the Det Module Generator; later by
-# every BSW Module Generator (error detection, version info APIs). Its Rules are
-# in rules.star (adr/0012).
+# about reported errors (adr/0005). Read by the Module Generators of Det (the
+# hooks) and of the BSW Modules (error detection, version info APIs: Com, PduR,
+# CanIf), and by Det's Rules. Its own Rules are in rules.star (adr/0012).
 
 load("//domains/development/settings.star", _DEFAULTS = "DEFAULTS")
 
