@@ -62,3 +62,11 @@ def test_os_settings_are_declared_once():
 def test_names_are_c_identifiers():
     task(name = "A", priority = 1, events = ["Ev-1"])
     assert_fails(check, "name `Ev-1` is not a C identifier")
+
+def test_tick_must_be_positive():
+    os(tick_us = 0)
+    assert_fails(check, "tick_us must be positive, got 0")
+
+def test_stack_size_must_not_be_negative():
+    task(name = "A", priority = 1, stack_size = -8)
+    assert_fails(check, "task `A`: stack_size must not be negative")
