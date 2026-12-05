@@ -193,3 +193,26 @@ def test_the_longest_tick_passes():
     _target(clock_hz = 16000000)
     os(tick_us = 1048576)  # 16 MHz: exactly 2^24 cycles
     assert_eq(_context()["system_timer_reload"], 16777216)
+
+# What the Feature Table says is declared reaches the Config as declared.
+
+def test_hooks_follow_os_and_default_to_off():
+    _target()
+    assert_eq(_context()["hooks"], {"startup": False, "shutdown": False, "error": False, "pretask": False, "posttask": False})
+
+def test_each_hook_is_its_own_switch():
+    _target()
+    os(startup_hook = True, posttask_hook = True)
+    assert_eq(_context()["hooks"], {"startup": True, "shutdown": False, "error": False, "pretask": False, "posttask": True})
+
+def test_stack_size_autostart_and_fpu_reach_the_config():
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 25000000, system_timer_isr_priority = 2, system_timer_cycles_max = 16777216, isr_priority_max = 15, fpu = True)
+    task(name = "Big", priority = 1, stack_size = 2048, autostart = True)
+    task(name = "Small", priority = 2)
+    ctx = _context()
+    assert_eq([(t["name"], t["stack_words"], t["autostart"], t["autostart_mode"]) for t in ctx["tasks"]], [
+        ("Big", 512, True, "OSDEFAULTAPPMODE"),
+        ("Small", 256, False, "OS_NULL_APPMODE"),
+        ("Os_IdleTask_Core0", 256, True, "OS_ALL_APPMODE"),
+    ])
+    assert_eq(ctx["fpu"], True)
