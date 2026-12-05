@@ -36,3 +36,10 @@ def test_reports_must_not_be_empty():
 def test_report_kind_listed_twice():
     error_hook(function = "App_OnError", reports = ["runtime", "runtime"])
     assert_fails(check, "lists `runtime` twice")
+
+def test_halt_is_not_also_an_error_hook():
+    # Det_Externals.h would declare the function twice, with two signatures.
+    development(halt = "App_OnError")
+    error_hook(function = "App_OnError")  # line 43
+    assert_fails(check, "error_hook `App_OnError` is also development(halt) (at ")
+    assert_fails(check, "test_development.star:43:")

@@ -48,6 +48,8 @@ def _check(objects):
         if h.function in hooked_at:
             error(h, "error_hook `%s` already declared (at %s)" % (h.function, hooked_at[h.function]))
         hooked_at[h.function] = h.location
+        if settings and settings[0].halt == h.function:
+            error(h, "error_hook `%s` is also development(halt) (at %s): a halt function is void f(void), a hook is not" % (h.function, settings[0].location))
         if not h.reports:
             error(h, "error_hook `%s`: reports must name at least one of %s" % (h.function, ", ".join(REPORTS)))
         seen = []
