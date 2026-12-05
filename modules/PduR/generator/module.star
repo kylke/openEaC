@@ -22,7 +22,8 @@ LOWER = "CanIf"
 
 def ecu_frames(objects):
     """The Frames of the Application's ECU, for every communication Module.
-    Returns None when the Application implements no ECU, else a struct:
+    Returns a struct (with no Frames, ecu None and empty lists, when the
+    Application implements no ECU):
       ecu         the ECU name
       tx, rx      sent and received Frames, by CAN controller id then name (so
                   each controller's Frames are contiguous, as CanIf needs); a
@@ -41,7 +42,7 @@ def ecu_frames(objects):
     """
     roles = objects.get("implements", [])
     if not roles:
-        return None
+        return struct(ecu = None, tx = [], rx = [], controllers = [])
     role = roles[0]
     controllers = {c.name: c for c in objects.get("can_controller", [])}
     signals = objects.get("signal", [])
@@ -90,8 +91,7 @@ def generate(objects):
         if needed not in modules():
             error(None, "PduR routes between Com and CanIf: the Application needs the %s Module" % needed)
     frames = ecu_frames(objects)
-    tx = frames.tx if frames else []
-    rx = frames.rx if frames else []
+    tx, rx = frames.tx, frames.rx
     policy = development_policy(objects)
 
     # One route per Frame, in the order of their pdur_src ids (ecu_frames).

@@ -16,9 +16,7 @@ FILES = ["CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_Cfg.c", "CanIf_PBcfg.h", "Can
 def generate(objects):
     # PduR is in CanIf's depends (module.toml): always configured with it.
     frames = ecu_frames(objects)
-    tx = frames.tx if frames else []
-    rx = frames.rx if frames else []
-    used = frames.controllers if frames else []
+    tx, rx, used = frames.tx, frames.rx, frames.controllers
     policy = development_policy(objects)
 
     # Controller i, its HTH i and its HRH i; its Frames are contiguous (ecu_frames order).

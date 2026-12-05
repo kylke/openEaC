@@ -88,9 +88,8 @@ def _c_value(s, kind):
 def generate(objects):
     # PduR is in Com's depends (module.toml): always configured with it.
     frames = ecu_frames(objects)
-    tx_frames = frames.tx if frames else []
-    rx_frames = frames.rx if frames else []
-    if frames and (not tx_frames or not rx_frames):
+    tx_frames, rx_frames = frames.tx, frames.rx
+    if frames.ecu != None and (not tx_frames or not rx_frames):
         # Upstream Com does not compile without Rx or without Tx I-PDUs.
         error(objects["implements"][0], "Com needs at least one Frame that `%s` sends and one it receives (not supported yet: an ECU that only sends or only receives)" % frames.ecu)
     policy = development_policy(objects)

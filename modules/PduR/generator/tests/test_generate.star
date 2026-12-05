@@ -31,6 +31,13 @@ def _context():
 def test_without_an_ecu_there_are_no_routes():
     assert_eq(_context()["routes"], [])
 
+def test_without_an_ecu_every_layer_gets_no_frames():
+    """ecu_frames gives empty lists, not None: Com and CanIf generate without Frames."""
+    canif = generate("CanIf")["CanIf_Cfg.h"][1]
+    assert_eq((canif["tx"], canif["rx"]), ([], []))
+    com = generate("Com")["Com_Cfg.h"][1]
+    assert_eq((com["tx_ipdus"], com["rx_ipdus"]), ([], []))
+
 def test_frames_are_ordered_by_controller_then_name():
     _network()
     implements(network = NET, ecu = "Door", buses = {"Body": "CAN1", "Chassis": "CAN0"})
