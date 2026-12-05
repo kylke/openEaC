@@ -251,7 +251,7 @@ def test_valid_network_and_role_pass():
     _application(net = _timed())
     communication(main_period_ms = 10)
     receive(signal = "Lock", notify = "Door_LockChanged", timeout_notify = "Door_LockLost", on_timeout = "init")
-    check()
+    validate()
 
 def test_implements_needs_a_network_value():
     assert_fails(lambda: implements(network = {"buses": []}, ecu = "Door", buses = {}), "implements: network must be a network(...) or extend(...) value")
@@ -259,46 +259,66 @@ def test_implements_needs_a_network_value():
 def test_periods_are_multiples_of_the_main_function_period():
     _application()
     communication(main_period_ms = 30)
-    assert_fails(check, "pdu `DoorStatus`: period_ms (100 ms) is not a multiple of the main function period (30 ms, communication())")
+    assert_fails(validate, "pdu `DoorStatus`: period_ms (100 ms) is not a multiple of the main function period (30 ms, communication())")
 
 def test_timeouts_are_multiples_of_the_main_function_period():
     _application(net = _door(receivers = {"Lock": {"Door": receiver(timeout_ms = 250)}}))
     communication(main_period_ms = 20)
-    assert_fails(check, "signal `Lock`: timeout_ms of receiver `Door` (250 ms) is not a multiple of the main function period (20 ms, communication())")
+    assert_fails(validate, "signal `Lock`: timeout_ms of receiver `Door` (250 ms) is not a multiple of the main function period (20 ms, communication())")
 
 def test_one_ecu_per_application():
     _application()
     implements(network = _network(), ecu = "Bcm", buses = {"Body": "CAN0"})
-    assert_fails(check, "implements() called more than once: an Application implements one ECU")
+    assert_fails(validate, "implements() called more than once: an Application implements one ECU")
 
 def test_the_ecu_is_in_the_network():
     _application(ecu = "Gateway")
-    assert_fails(check, "implements: unknown ECU `Gateway`")
+    assert_fails(validate, "implements: unknown ECU `Gateway`")
 
 def test_buses_map_to_target_controllers():
     _application(buses = {"Body": "CAN7"})
-    assert_fails(check, "implements: bus `Body`: `CAN7` is not a CAN controller of the Target (CAN0)")
+    assert_fails(validate, "implements: bus `Body`: `CAN7` is not a CAN controller of the Target (CAN0)")
 
 def test_every_bus_the_ecu_uses_is_connected():
     _application(buses = {})
-    assert_fails(check, "implements: `Door` sends frame `DoorStatus` on bus `Body`, which is not in buses")
+    assert_fails(validate, "implements: `Door` sends frame `DoorStatus` on bus `Body`, which is not in buses")
 
 def test_receive_needs_a_received_signal():
     _application()
     receive(signal = "DoorOpen", notify = "Door_Echo")
-    assert_fails(check, "receive: `Door` is not a receiver of signal `DoorOpen`")
+    assert_fails(validate, "receive: `Door` is not a receiver of signal `DoorOpen`")
 
 def test_timeout_settings_need_a_timeout():
     _application()
     receive(signal = "Lock", on_timeout = "init")
-    assert_fails(check, "receive `Lock`: timeout_notify and on_timeout need a timeout: `Door`'s receiver of the Signal has no timeout_ms in the network")
+    assert_fails(validate, "receive `Lock`: timeout_notify and on_timeout need a timeout: `Door`'s receiver of the Signal has no timeout_ms in the network")
 
 def test_notify_is_a_c_function():
     _application()
     receive(signal = "Lock", notify = "lock changed")
-    assert_fails(check, "receive: notify `lock changed` is not a C function name")
+    assert_fails(validate, "receive: notify `lock changed` is not a C function name")
 
-def test_controllers_belong_to_the_target_description():
-    can_controller(name = "CAN0", id = 0, transmit_object = 1, receive_object = 1)
-    assert_fails(check, "can_controller `CAN0`: transmit_object and receive_object must be different handles")
+def test_communication_is_declared_once():
+    communication()
+    communication()
+    assert_fails(validate, "communication() called more than once")
+
+def test_main_period_must_be_positive():
+    communication(main_period_ms = 0)
+    assert_fails(validate, "main_period_ms must be positive, got 0")
+
+def test_buses_are_in_the_network():
+    _application(buses = {"Body": "CAN0", "Chassis": "CAN0"})
+    assert_fails(validate, "implements: unknown bus `Chassis`")
+
+def test_a_signal_is_described_once():
+    _application()
+    receive(signal = "Lock")
+    receive(signal = "Lock", notify = "Door_Lock")
+    assert_fails(validate, "receive: signal `Lock` already described (at ")
+
+def test_on_timeout_is_keep_or_init():
+    _application(net = _timed())
+    receive(signal = "Lock", on_timeout = "zero")
+    assert_fails(validate, "receive `Lock`: unknown on_timeout `zero` (use keep, init)")
 

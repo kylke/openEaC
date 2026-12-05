@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The Starlark world of the Config Generator (adr/0005).
+//! The Starlark world of the Config Generator (adr/0005, adr/0012).
 //!
 //! The generator knows no Domain and no Module by name. It
 //! - evaluates every Domain (`domains/<name>/domain.star`); their public functions
 //!   become the built-ins of Target Descriptions and Config Sources;
 //! - evaluates the Target Description and the Config Source, collecting the objects
 //!   the built-ins `declare()`, each with the Config Source line that declared it;
-//! - runs every Domain's `_check(objects)`;
-//! - calls each Module Generator's `generate(objects)`
-//!   (`modules/<Name>/generator/module.star`), which returns the files to render.
+//! - Validation: runs the Rules (`rule()` in `rules.star`) of every Domain, then
+//!   those of each Module and of the Modules in its depends, collecting every
+//!   error of a stage;
+//! - Generation: runs each validated Module's `generator()` (`module.star`),
+//!   which returns the files to render.
 //!
+//! A Rule and a generator get only the kinds of objects they declare in `reads`.
 //! Domains and Module Generators may `load("//domains/<path>.star", ...)`: shared
 //! Starlark of the Domains (e.g. their defaults, or the network model), evaluated
-//! once. Module Generators may also `load("@<Module>", ...)` from their depends.
+//! once; `load(":<file>.star", ...)`, a file next to the loading one; and Module
+//! Generators `load("@<Module>", ...)` from their depends.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use anyhow::{anyhow, bail, Context, Result};
 use starlark::any::ProvidesStaticType;
@@ -25,9 +30,11 @@ use starlark::eval::{Evaluator, FileLoader};
 use starlark::starlark_module;
 use starlark::syntax::{AstModule, Dialect};
 use starlark::values::dict::DictRef;
+use starlark::values::list::{AllocList, ListRef};
 use starlark::values::none::NoneType;
 use starlark::values::structs::AllocStruct;
-use starlark::values::{Heap, Value};
+use starlark::values::tuple::{AllocTuple, TupleRef};
+use starlark::values::{FrozenValue, Heap, OwnedFrozenValue, Value};
 
 /// What kind of file is being evaluated; Domains can restrict built-ins to a role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,6 +52,17 @@ impl Role {
             Role::Test => "test",
         }
     }
+}
+
+/// What the engine is doing, which decides what `error()` does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// Evaluating files: `error()` stops at the call.
+    Evaluate,
+    /// Running Rules: `error()` records the error and the Rule goes on.
+    Validate,
+    /// Running a Module Generator: `error()` is refused.
+    Generate,
 }
 
 /// An object declared through a Domain built-in.
@@ -85,6 +103,10 @@ impl ModuleInfo {
         self.dir.join("generator").join("module.star")
     }
 
+    pub fn rules_file(&self) -> PathBuf {
+        self.dir.join("generator").join("rules.star")
+    }
+
     pub fn templates_dir(&self) -> PathBuf {
         self.dir.join("generator").join("templates")
     }
@@ -97,6 +119,53 @@ pub struct FileRequest {
     pub context: serde_json::Value,
 }
 
+/// A Rule (adr/0012): a named condition on the objects of the kinds it reads.
+#[derive(Clone)]
+pub struct Rule {
+    /// The Domain (`os`) or Module (`Os`) that declares it.
+    pub owner: String,
+    pub name: String,
+    pub reads: Vec<String>,
+    pub autosar: Vec<String>,
+    check: OwnedFrozenValue,
+    file: PathBuf,
+}
+
+impl Rule {
+    /// `<owner>/<name>`, as errors and listings show it.
+    pub fn label(&self) -> String {
+        format!("{}/{}", self.owner, self.name)
+    }
+}
+
+/// What a Module Generator's `generator()` declares.
+struct Generator {
+    reads: Vec<String>,
+    generate: OwnedFrozenValue,
+}
+
+/// One error found by Validation.
+#[derive(Debug, Clone)]
+struct Failure {
+    location: String,
+    message: String,
+    rule: String,
+}
+
+impl Failure {
+    fn text(&self) -> String {
+        format!("{}: {} [{}]", self.location, self.message, self.rule)
+    }
+
+    /// Sorts by file, then line number, then the rest.
+    fn key(&self) -> (String, u64, String) {
+        let mut parts = self.location.splitn(3, ':');
+        let file = parts.next().unwrap_or_default().to_string();
+        let line = parts.next().and_then(|l| l.parse().ok()).unwrap_or(0);
+        (file, line, self.text())
+    }
+}
+
 /// Everything the Starlark natives need, reachable through `Evaluator::extra`.
 #[derive(ProvidesStaticType)]
 pub struct Engine {
@@ -105,20 +174,35 @@ pub struct Engine {
     test_globals: Globals,
     domains_root: PathBuf,
     domains: Vec<(String, FrozenModule)>,
-    /// Files loaded through `//domains/...`, evaluated once.
+    domain_rules: Vec<Rule>,
+    /// Files loaded through `//domains/...` or `:<file>`, evaluated once.
     lib_cache: RefCell<HashMap<PathBuf, FrozenModule>>,
-    /// Files being loaded through `//domains/...`: a load cycle is an error.
+    /// Files being loaded: a load cycle is an error.
     loading: RefCell<HashSet<PathBuf>>,
+    /// Domain and Module Generator files being evaluated, innermost last.
+    evaluating: RefCell<Vec<PathBuf>>,
     /// Files of Domains and Module Generators: never the "where" of a declaration.
     library_files: RefCell<HashSet<String>>,
     modules: BTreeMap<String, ModuleInfo>,
-    module_cache: RefCell<HashMap<String, FrozenModule>>,
+    generators: RefCell<HashMap<String, Rc<Generator>>>,
+    module_rules: RefCell<HashMap<String, Rc<Vec<Rule>>>>,
     objects: RefCell<Vec<Object>>,
     /// First error reported through `error()`, printed instead of a Starlark traceback.
     reported: RefCell<Option<String>>,
+    phase: Cell<Phase>,
+    /// The Rule running (its label), or the Module generating.
+    running: RefCell<Option<String>>,
+    /// Errors of the Validation stage running, or of the last one that failed.
+    failures: RefCell<Vec<Failure>>,
+    /// Modules whose Validation passed since the objects last changed.
+    validated: RefCell<HashSet<String>>,
+    /// Rules a test made fail on purpose (`assert_fails`).
+    covered: RefCell<BTreeSet<String>>,
+    /// In a test, what `modules()` returns instead of the Modules of the run.
+    test_modules: RefCell<Option<Vec<String>>>,
     role: Cell<Role>,
     /// The file run for each role: where an error is located when no Config Source
-    /// frame is on the call stack (inside `_check()` or `generate()`).
+    /// frame is on the call stack (inside a Rule or a Module Generator).
     sources: RefCell<HashMap<Role, String>>,
     /// The Application is a Module Test (adr/0010): no bus, no Target drivers.
     module_test: Cell<bool>,
@@ -130,8 +214,7 @@ fn engine<'a>(eval: &Evaluator<'_, 'a, '_>) -> &'a Engine {
 
 /// `file:line:col` of the innermost Config Source (or Target Description, or test)
 /// frame on the call stack: where the user wrote the call. With none (the engine
-/// called a Domain's `_check()` or a Module Generator's `generate()`), the file run
-/// for the current role.
+/// called a Rule or a Module Generator), the file run for the current role.
 fn user_location(eval: &Evaluator) -> String {
     let engine = engine(eval);
     let library = engine.library_files.borrow();
@@ -154,6 +237,28 @@ fn report(eval: &Evaluator, message: String) -> anyhow::Error {
     anyhow!(message)
 }
 
+/// The strings of a Starlark list, or an error naming `what`.
+fn strings(value: Value, what: &str) -> Result<Vec<String>> {
+    let list = ListRef::from_value(value).ok_or_else(|| anyhow!("{what} must be a list of strings"))?;
+    list.iter()
+        .map(|v| v.unpack_str().map(str::to_string).ok_or_else(|| anyhow!("{what} must be a list of strings")))
+        .collect()
+}
+
+/// Adds `entry` to what the file being evaluated declares (its module's extra value).
+fn declare_entry<'v>(eval: &mut Evaluator<'v, '_, '_>, entry: Value<'v>) {
+    let module = eval.module();
+    let mut items: Vec<Value<'v>> =
+        module.extra_value().and_then(ListRef::from_value).map(|l| l.iter().collect()).unwrap_or_default();
+    items.push(entry);
+    module.set_extra_value(eval.heap().alloc(AllocList(items)));
+}
+
+/// The name of the Domain or Module Generator file being evaluated, if any.
+fn evaluating_file(eval: &Evaluator) -> Option<String> {
+    engine(eval).evaluating.borrow().last().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned())
+}
+
 /// Natives available to Domains and Module Generators.
 #[starlark_module]
 fn lib_natives(builder: &mut GlobalsBuilder) {
@@ -171,12 +276,15 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
         map.insert("kind".into(), kind.clone().into());
         map.insert("location".into(), user_location(eval).into());
         map.insert("role".into(), engine(eval).role.get().name().into());
-        engine(eval).objects.borrow_mut().push(Object { kind, fields: map });
+        let engine = engine(eval);
+        engine.objects.borrow_mut().push(Object { kind, fields: map });
+        engine.validated.borrow_mut().clear();
         Ok(NoneType)
     }
 
-    /// Stops generation with `message`, located at `at` (an object, or None for the
-    /// current Config Source call).
+    /// Reports `message`, located at `at` (an object, or None for the current
+    /// Config Source call). In a Rule, the error is recorded and the Rule goes on;
+    /// in a built-in, it stops there; in a Module Generator, it is refused.
     fn error<'v>(
         #[starlark(require = pos)] at: Value<'v>,
         #[starlark(require = pos)] message: String,
@@ -190,7 +298,75 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
                 .and_then(|l| l.unpack_str().map(str::to_string))
                 .unwrap_or_else(|| "<unknown>".into())
         };
-        Err(report(eval, format!("{location}: {message}")))
+        let engine = engine(eval);
+        let running = engine.running.borrow().clone().unwrap_or_default();
+        match engine.phase.get() {
+            Phase::Evaluate => Err(report(eval, format!("{location}: {message}"))),
+            Phase::Validate => {
+                engine.failures.borrow_mut().push(Failure { location, message, rule: running });
+                Ok(NoneType)
+            }
+            Phase::Generate => Err(report(
+                eval,
+                format!(
+                    "{location}: {message}\nModule Generator {running} reported this during Generation: \
+                     a condition on the Config Source is a Rule, in its rules.star (adr/0012)"
+                ),
+            )),
+        }
+    }
+
+    /// Declares a Rule (only in a `rules.star`): `check(objects)` reports what is
+    /// wrong with `error(obj, msg)`; `objects.<kind>` is the list of the objects
+    /// of each kind in `reads`, and the only kinds it can see. `autosar`: the
+    /// AUTOSAR requirements it enforces, if any.
+    fn rule<'v>(
+        #[starlark(require = named)] name: String,
+        #[starlark(require = named)] reads: Value<'v>,
+        #[starlark(require = named)] check: Value<'v>,
+        #[starlark(require = named)] autosar: Option<Value<'v>>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> anyhow::Result<NoneType> {
+        if evaluating_file(eval).as_deref() != Some("rules.star") {
+            bail!("rule() belongs in a rules.star (adr/0012)");
+        }
+        let valid = !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        if !valid {
+            bail!("rule `{name}`: a name is lowercase letters, digits and `-`");
+        }
+        strings(reads, &format!("rule `{name}`: reads"))?;
+        let autosar = autosar.unwrap_or_else(|| eval.heap().alloc(AllocList::EMPTY));
+        strings(autosar, &format!("rule `{name}`: autosar"))?;
+        if check.get_type() != "function" {
+            bail!("rule `{name}`: check must be a function of objects");
+        }
+        let heap = eval.heap();
+        let entry = heap.alloc(AllocTuple([heap.alloc("rule"), heap.alloc(name), reads, autosar, check]));
+        declare_entry(eval, entry);
+        Ok(NoneType)
+    }
+
+    /// Declares the Module Generator (only in a `module.star`, once): `generate(objects)`
+    /// returns the files to write; `objects.<kind>` as for a Rule.
+    fn generator<'v>(
+        #[starlark(require = named)] reads: Value<'v>,
+        #[starlark(require = named)] generate: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> anyhow::Result<NoneType> {
+        if evaluating_file(eval).as_deref() != Some("module.star") {
+            bail!("generator() belongs in a Module Generator's module.star");
+        }
+        if eval.module().extra_value().is_some() {
+            bail!("generator() called more than once");
+        }
+        strings(reads, "generator: reads")?;
+        if generate.get_type() != "function" {
+            bail!("generator: generate must be a function of objects");
+        }
+        let heap = eval.heap();
+        let entry = heap.alloc(AllocTuple([heap.alloc("generator"), reads, generate]));
+        declare_entry(eval, entry);
+        Ok(NoneType)
     }
 
     /// `"target"`, `"config"` or `"test"`: what kind of file is being evaluated.
@@ -203,7 +379,11 @@ fn lib_natives(builder: &mut GlobalsBuilder) {
     /// sorted: lets a Module Generator derive settings from its neighbours.
     #[allow(clippy::unnecessary_wraps)] // the form #[starlark_module] expects
     fn modules(eval: &mut Evaluator) -> anyhow::Result<Vec<String>> {
-        Ok(engine(eval).modules.keys().cloned().collect())
+        let engine = engine(eval);
+        if let Some(names) = engine.test_modules.borrow().as_ref() {
+            return Ok(names.clone());
+        }
+        Ok(engine.modules.keys().cloned().collect())
     }
 
     /// Whether the Application is a Module Test (adr/0010: it has no bus, and the
@@ -246,20 +426,27 @@ fn test_natives(builder: &mut GlobalsBuilder) {
         Ok(NoneType)
     }
 
-    /// Calls `fn` and expects it to fail with an error containing `message`.
+    /// Calls `fn` and expects it to fail with an error containing `message`. A Rule
+    /// whose error contains it counts as tested (`eac-config test --covers`).
     fn assert_fails<'v>(
         #[starlark(require = pos)] function: Value<'v>,
         #[starlark(require = pos)] message: String,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> anyhow::Result<NoneType> {
+        engine(eval).failures.borrow_mut().clear();
         let result = eval.eval_function(function, &[], &[]);
-        let reported = engine(eval).reported.borrow_mut().take();
+        let engine = engine(eval);
+        let reported = engine.reported.borrow_mut().take();
+        let failures = std::mem::take(&mut *engine.failures.borrow_mut());
         match result {
             Ok(_) => bail!("expected a failure containing {message:?}, but it succeeded"),
             Err(e) => {
                 let text = reported.unwrap_or_else(|| e.to_string());
                 if !text.contains(&message) {
                     bail!("expected a failure containing {message:?}, got:\n{text}");
+                }
+                for f in failures.iter().filter(|f| f.text().contains(&message)) {
+                    engine.covered.borrow_mut().insert(f.rule.clone());
                 }
             }
         }
@@ -273,20 +460,51 @@ fn test_natives(builder: &mut GlobalsBuilder) {
         Ok(NoneType)
     }
 
-    /// Runs every Domain's checks on the objects declared so far.
-    fn check(eval: &mut Evaluator) -> anyhow::Result<NoneType> {
-        engine(eval).run_checks()?;
+    /// Calls `function` as a Config Source would: what it declares has the role
+    /// `config` (`source_role()`).
+    fn config_source<'v>(
+        #[starlark(require = pos)] function: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> anyhow::Result<NoneType> {
+        let engine = engine(eval);
+        engine.role.set(Role::Config);
+        let result = eval.eval_function(function, &[], &[]);
+        engine.role.set(Role::Test);
+        result.map_err(|e| anyhow!("{e}"))?;
         Ok(NoneType)
     }
 
-    /// Runs the checks, then the Module Generator of `module`; returns what its
-    /// `generate()` returns (as plain data).
+    /// Makes `modules()` return `names` in this test: the Application has only
+    /// those of the Modules of the run.
+    fn set_modules<'v>(
+        #[starlark(require = pos)] names: Value<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> anyhow::Result<NoneType> {
+        let names = strings(names, "set_modules")?;
+        let engine = engine(eval);
+        if let Some(unknown) = names.iter().find(|n| !engine.modules.contains_key(*n)) {
+            bail!("set_modules: {unknown} is not a Module of this run");
+        }
+        *engine.test_modules.borrow_mut() = Some(names);
+        engine.validated.borrow_mut().clear();
+        Ok(NoneType)
+    }
+
+    /// Validates the objects declared so far: every Domain's Rules, and with
+    /// `module`, that Module's and those of the Modules in its depends.
+    fn validate(#[starlark(require = pos)] module: Option<String>, eval: &mut Evaluator) -> anyhow::Result<NoneType> {
+        engine(eval).validate_modules(module.as_slice())?;
+        Ok(NoneType)
+    }
+
+    /// Validates `module` (as `validate(module)`), then runs its Module Generator;
+    /// returns what its `generate()` returns (as plain data).
     fn generate<'v>(
         #[starlark(require = pos)] module: String,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> anyhow::Result<Value<'v>> {
         let engine = engine(eval);
-        engine.run_checks()?;
+        engine.validate_modules(std::slice::from_ref(&module))?;
         let files = engine.call_generate(&module)?;
         Ok(eval.heap().alloc(files))
     }
@@ -318,11 +536,14 @@ impl FileLoader for UserLoader<'_> {
 }
 
 /// `load()` for Domains and Module Generators: `//domains/<path>.star` for every
-/// library file, and `@<Module>` for a Module Generator, limited to its depends.
+/// library file, `:<file>.star` next to the loading file, and `@<Module>` for a
+/// Module Generator, limited to its depends.
 struct LibLoader<'a> {
     engine: &'a Engine,
     /// The Module Generator being evaluated; None for a Domain file.
     module: Option<String>,
+    /// The directory of the loading file.
+    dir: PathBuf,
 }
 
 impl LibLoader<'_> {
@@ -340,9 +561,15 @@ impl FileLoader for LibLoader<'_> {
                     .domain_library(relative)
                     .map_err(|e| anyhow!("{}: load(\"{path}\"): {e:#}", self.who()));
             }
+            if let Some(name) = path.strip_prefix(':') {
+                return self
+                    .engine
+                    .sibling_library(&self.dir, name, self.module.as_deref())
+                    .map_err(|e| anyhow!("{}: load(\"{path}\"): {e:#}", self.who()));
+            }
             let (Some(name), Some(me)) = (path.strip_prefix('@'), self.module.as_ref()) else {
                 bail!(
-                    "{}: load(\"{path}\"): only \"//domains/<path>.star\"{} can be loaded",
+                    "{}: load(\"{path}\"): only \"//domains/<path>.star\", \":<file>.star\"{} can be loaded",
                     self.who(),
                     if self.module.is_some() { " and \"@<Module>\"" } else { "" }
                 );
@@ -356,8 +583,57 @@ impl FileLoader for LibLoader<'_> {
     }
 }
 
+/// The Rules declared by a frozen `rules.star`, in declaration order.
+fn rules_of(frozen: &FrozenModule, owner: &str, file: &Path) -> Result<Vec<Rule>> {
+    let Some(list) = frozen.owned_extra_value() else {
+        return Ok(Vec::new());
+    };
+    let entries =
+        ListRef::from_value(list.value()).ok_or_else(|| anyhow!("{}: unexpected declarations", file.display()))?;
+    let mut rules: Vec<Rule> = Vec::new();
+    for (i, entry) in entries.iter().enumerate() {
+        let fields = TupleRef::from_value(entry).expect("entries are tuples");
+        let [_, name, reads, autosar, _] = fields.content() else {
+            bail!("{}: unexpected declaration", file.display());
+        };
+        let name = name.unpack_str().expect("checked by rule()").to_string();
+        if rules.iter().any(|r| r.name == name) {
+            bail!("{}: rule `{name}` declared twice", file.display());
+        }
+        let check = list.map(|l| {
+            let entry = ListRef::from_value(l.to_value()).expect("a list")[i];
+            let fields = TupleRef::from_value(entry).expect("a tuple");
+            fields.content()[4].unpack_frozen().expect("frozen with its module")
+        });
+        rules.push(Rule {
+            owner: owner.to_string(),
+            name,
+            reads: strings(*reads, "reads")?,
+            autosar: strings(*autosar, "autosar")?,
+            check,
+            file: file.to_path_buf(),
+        });
+    }
+    Ok(rules)
+}
+
+/// The `generator()` a frozen `module.star` declares.
+fn generator_of(frozen: &FrozenModule, module: &str) -> Result<Generator> {
+    let missing =
+        || anyhow!("Module Generator {module}: its module.star does not call generator(reads = ..., generate = ...)");
+    let list = frozen.owned_extra_value().ok_or_else(missing)?;
+    let field = |i: usize| -> FrozenValue {
+        let entry = ListRef::from_value(list.value()).expect("a list")[0];
+        TupleRef::from_value(entry).expect("a tuple").content()[i].unpack_frozen().expect("frozen")
+    };
+    let reads = strings(field(1).to_value(), "reads")?;
+    let generate = list.map(|_| field(2));
+    Ok(Generator { reads, generate })
+}
+
 impl Engine {
-    /// Loads every Domain under `domains_root` (sorted by name) and the given Modules.
+    /// Loads every Domain under `domains_root` (sorted by name), their Rules, and
+    /// the given Modules.
     pub fn new(domains_root: &Path, modules: Vec<ModuleInfo>) -> Result<Self> {
         let mut by_name = BTreeMap::new();
         for m in modules {
@@ -377,13 +653,22 @@ impl Engine {
             test_globals,
             domains_root: domains_root.to_path_buf(),
             domains: Vec::new(),
+            domain_rules: Vec::new(),
             lib_cache: RefCell::default(),
             loading: RefCell::default(),
+            evaluating: RefCell::default(),
             library_files: RefCell::default(),
             modules: by_name,
-            module_cache: RefCell::default(),
+            generators: RefCell::default(),
+            module_rules: RefCell::default(),
             objects: RefCell::default(),
             reported: RefCell::default(),
+            phase: Cell::new(Phase::Evaluate),
+            running: RefCell::default(),
+            failures: RefCell::default(),
+            validated: RefCell::default(),
+            covered: RefCell::default(),
+            test_modules: RefCell::default(),
             role: Cell::new(Role::Config),
             sources: RefCell::default(),
             module_test: Cell::new(false),
@@ -397,7 +682,15 @@ impl Engine {
         for dir in dirs {
             let name = dir.file_name().expect("domain dir has a name").to_string_lossy().into_owned();
             let frozen = engine.domain_library(&format!("{name}/domain.star"))?;
-            engine.domains.push((name, frozen));
+            if frozen.get_any_visibility("_check").is_ok() {
+                bail!("Domain {name} defines _check: its conditions are Rules, in {name}/rules.star (adr/0012)");
+            }
+            engine.domains.push((name.clone(), frozen));
+            let rules_file = dir.join("rules.star");
+            if rules_file.is_file() {
+                let frozen = engine.domain_library(&format!("{name}/rules.star"))?;
+                engine.domain_rules.extend(rules_of(&frozen, &name, &rules_file)?);
+            }
         }
         Ok(engine)
     }
@@ -409,17 +702,32 @@ impl Engine {
         if !plain || relative.extension().is_none_or(|e| e != "star") {
             bail!("{} is not a .star file under domains/", relative.display());
         }
-        let path = self.domains_root.join(relative);
-        if let Some(m) = self.lib_cache.borrow().get(&path) {
+        self.library(&self.domains_root.join(relative), None)
+    }
+
+    /// The file `name` in `dir` (`load(":<name>")`), evaluated once.
+    fn sibling_library(&self, dir: &Path, name: &str, module: Option<&str>) -> Result<FrozenModule> {
+        let file = Path::new(name);
+        let plain =
+            file.components().count() == 1 && matches!(file.components().next(), Some(std::path::Component::Normal(_)));
+        if !plain || file.extension().is_none_or(|e| e != "star") {
+            bail!("{name} is not a .star file next to the loading one");
+        }
+        self.library(&dir.join(file), module)
+    }
+
+    /// A library file, evaluated once; a load cycle is an error.
+    fn library(&self, path: &Path, module: Option<&str>) -> Result<FrozenModule> {
+        if let Some(m) = self.lib_cache.borrow().get(path) {
             return Ok(m.clone());
         }
-        if !self.loading.borrow_mut().insert(path.clone()) {
+        if !self.loading.borrow_mut().insert(path.to_path_buf()) {
             bail!("load cycle through {}", path.display());
         }
-        let frozen = self.eval_lib_file(&path, None);
-        self.loading.borrow_mut().remove(&path);
+        let frozen = self.eval_lib_file(path, module);
+        self.loading.borrow_mut().remove(path);
         let frozen = frozen?;
-        self.lib_cache.borrow_mut().insert(path, frozen.clone());
+        self.lib_cache.borrow_mut().insert(path.to_path_buf(), frozen.clone());
         Ok(frozen)
     }
 
@@ -427,8 +735,10 @@ impl Engine {
     fn eval_lib_file(&self, path: &Path, module: Option<&str>) -> Result<FrozenModule> {
         let ast = parse(path)?;
         self.library_files.borrow_mut().insert(path.display().to_string());
-        let loader = LibLoader { engine: self, module: module.map(str::to_string) };
-        let module = Module::with_temp_heap(|env| -> Result<FrozenModule> {
+        let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let loader = LibLoader { engine: self, module: module.map(str::to_string), dir };
+        self.evaluating.borrow_mut().push(path.to_path_buf());
+        let result = Module::with_temp_heap(|env| -> Result<FrozenModule> {
             {
                 let mut eval = Evaluator::new(&env);
                 eval.extra = Some(self);
@@ -436,19 +746,53 @@ impl Engine {
                 eval.eval_module(ast, &self.lib_globals).map_err(|e| self.error(&e))?;
             }
             env.freeze().map_err(|e| anyhow!("{e:?}"))
-        })?;
-        Ok(module)
+        });
+        self.evaluating.borrow_mut().pop();
+        result
     }
 
-    /// The frozen Module Generator of `name`, evaluated once.
+    /// The frozen Module Generator of `name`, evaluated once (also when a file
+    /// next to it loads it as `:module.star`).
     fn module_generator(&self, name: &str) -> Result<FrozenModule> {
-        if let Some(m) = self.module_cache.borrow().get(name) {
-            return Ok(m.clone());
+        let info = self.modules.get(name).ok_or_else(|| anyhow!("Module {name} is not used by this Application"))?;
+        self.library(&info.generator_file(), Some(name))
+    }
+
+    /// What the Module Generator of `name` declares with `generator()`.
+    fn generator(&self, name: &str) -> Result<Rc<Generator>> {
+        if let Some(g) = self.generators.borrow().get(name) {
+            return Ok(g.clone());
+        }
+        let generator = Rc::new(generator_of(&self.module_generator(name)?, name)?);
+        self.generators.borrow_mut().insert(name.to_string(), generator.clone());
+        Ok(generator)
+    }
+
+    /// The Rules of Module `name` (its `generator/rules.star`, if any).
+    fn rules_of_module(&self, name: &str) -> Result<Rc<Vec<Rule>>> {
+        if let Some(r) = self.module_rules.borrow().get(name) {
+            return Ok(r.clone());
         }
         let info = self.modules.get(name).ok_or_else(|| anyhow!("Module {name} is not used by this Application"))?;
-        let frozen = self.eval_lib_file(&info.generator_file(), Some(name))?;
-        self.module_cache.borrow_mut().insert(name.to_string(), frozen.clone());
-        Ok(frozen)
+        let file = info.rules_file();
+        let rules = if file.is_file() {
+            let frozen = self.library(&file, Some(name))?;
+            rules_of(&frozen, name, &file)?
+        } else {
+            Vec::new()
+        };
+        let rules = Rc::new(rules);
+        self.module_rules.borrow_mut().insert(name.to_string(), rules.clone());
+        Ok(rules)
+    }
+
+    /// Every Rule: the Domains', then each Module's, by Module name.
+    pub fn rules(&self) -> Result<Vec<Rule>> {
+        let mut all = self.domain_rules.clone();
+        for name in self.modules.keys() {
+            all.extend(self.rules_of_module(name)?.iter().cloned());
+        }
+        Ok(all)
     }
 
     /// A Starlark error, or the clean message reported through `error()`.
@@ -485,6 +829,7 @@ impl Engine {
     /// Marks the Application as a Module Test (`module_test()` in Starlark).
     pub fn set_module_test(&self, value: bool) {
         self.module_test.set(value);
+        self.validated.borrow_mut().clear();
     }
 
     /// The Modules of this run, sorted by name.
@@ -499,28 +844,30 @@ impl Engine {
         self.eval_user_file(path).map(|_| ())
     }
 
-    /// Declared objects as a Starlark dict: kind -> list of structs, in declaration order.
-    fn objects_value<'v>(&self, heap: Heap<'v>) -> Value<'v> {
-        let mut by_kind: BTreeMap<String, Vec<Value<'v>>> = BTreeMap::new();
+    /// The objects of the kinds in `reads`, as a Starlark struct: kind -> list of
+    /// structs, in declaration order. Any other kind is not there.
+    fn objects_value<'v>(&self, heap: Heap<'v>, reads: &[String]) -> Value<'v> {
+        let mut by_kind: BTreeMap<&str, Vec<Value<'v>>> = reads.iter().map(|k| (k.as_str(), Vec::new())).collect();
         for o in self.objects.borrow().iter() {
-            let fields: Vec<(String, Value<'v>)> =
-                o.fields.iter().map(|(k, v)| (k.clone(), heap.alloc(v.clone()))).collect();
-            by_kind.entry(o.kind.clone()).or_default().push(heap.alloc(AllocStruct(fields)));
+            if let Some(list) = by_kind.get_mut(o.kind.as_str()) {
+                let fields: Vec<(String, Value<'v>)> =
+                    o.fields.iter().map(|(k, v)| (k.clone(), heap.alloc(v.clone()))).collect();
+                list.push(heap.alloc(AllocStruct(fields)));
+            }
         }
-        let dict: Vec<(String, Value<'v>)> = by_kind.into_iter().map(|(k, v)| (k, heap.alloc(v))).collect();
-        heap.alloc(starlark::values::dict::AllocDict(dict))
+        heap.alloc(AllocStruct(by_kind.into_iter().map(|(k, v)| (k.to_string(), heap.alloc(v)))))
     }
 
     /// Calls `function(objects)` from a frozen module, in an evaluator of its own,
-    /// and returns the result as plain data.
-    fn call_with_objects(&self, function: &starlark::values::OwnedFrozenValue) -> Result<serde_json::Value> {
+    /// with the objects of the kinds in `reads`, and returns the result as plain data.
+    fn call_with_objects(&self, function: &OwnedFrozenValue, reads: &[String]) -> Result<serde_json::Value> {
         Module::with_temp_heap(|env| {
             // SAFETY: the value is kept alive by `env`'s frozen heap (add_reference),
             // and `env` outlives every use of it below. The safe `owned_value` cannot
             // be used here: it ties the value to a borrow of `env`, while
             // `Evaluator::new(&env)` needs it for the whole lifetime of `env`'s heap.
             let function = unsafe { function.owned_frozen_value(env.frozen_heap()) }.to_value();
-            let objects = self.objects_value(env.heap());
+            let objects = self.objects_value(env.heap(), reads);
             let mut eval = Evaluator::new(&env);
             eval.extra = Some(self);
             let result = eval.eval_function(function, &[objects], &[]).map_err(|e| self.error(&e))?;
@@ -528,37 +875,96 @@ impl Engine {
         })
     }
 
-    /// Runs every Domain's `_check(objects)`.
-    fn run_checks(&self) -> Result<()> {
-        for (name, domain) in &self.domains {
-            let Ok((check, _)) = domain.get_any_visibility("_check") else {
-                continue;
-            };
-            self.call_with_objects(&check).map_err(|e| match self.reported.borrow().as_ref() {
-                Some(m) => anyhow!("{m}"),
-                None => e.context(format!("checks of Domain {name}")),
-            })?;
+    /// Runs `rules`, collecting every error; fails with all of them, sorted by location.
+    fn run_stage<'a>(&self, rules: impl IntoIterator<Item = &'a Rule>) -> Result<()> {
+        self.failures.borrow_mut().clear();
+        for rule in rules {
+            let before = self.failures.borrow().len();
+            *self.running.borrow_mut() = Some(rule.label());
+            let result = self.call_with_objects(&rule.check, &rule.reads);
+            // A Rule that reported an error may stumble on what it reported: only
+            // a Rule that fails without reporting anything is broken.
+            if let Err(e) = result {
+                if self.failures.borrow().len() == before {
+                    self.failures.borrow_mut().push(Failure {
+                        location: rule.file.display().to_string(),
+                        message: format!("the Rule failed (it reads {}): {e:#}", rule.reads.join(", ")),
+                        rule: rule.label(),
+                    });
+                }
+            }
         }
+        *self.running.borrow_mut() = None;
+        let mut failures = self.failures.borrow().clone();
+        if failures.is_empty() {
+            return Ok(());
+        }
+        failures.sort_by_key(Failure::key);
+        let text = failures.iter().map(Failure::text).collect::<Vec<_>>().join("\n");
+        *self.reported.borrow_mut() = Some(text.clone());
+        Err(anyhow!(text))
+    }
+
+    /// Validation of `modules`: every Domain Rule, then (if they all passed) the
+    /// Rules of each of them and of the Modules in their depends.
+    fn validate_modules(&self, modules: &[String]) -> Result<()> {
+        let mut closure = BTreeSet::new();
+        let mut todo: Vec<String> = modules.to_vec();
+        while let Some(name) = todo.pop() {
+            let info =
+                self.modules.get(&name).ok_or_else(|| anyhow!("Module {name} is not used by this Application"))?;
+            if closure.insert(name.clone()) {
+                todo.extend(info.depends.iter().filter(|d| self.modules.contains_key(*d)).cloned());
+            }
+        }
+        let mut module_rules = Vec::new();
+        for name in &closure {
+            module_rules.push(self.rules_of_module(name)?);
+        }
+        self.phase.set(Phase::Validate);
+        let result = self
+            .run_stage(&self.domain_rules)
+            .and_then(|()| self.run_stage(module_rules.iter().flat_map(|r| r.iter())));
+        self.phase.set(Phase::Evaluate);
+        result?;
+        self.validated.borrow_mut().extend(closure);
         Ok(())
     }
 
-    /// What `generate(objects)` of the Module Generator of `module` returns.
-    fn call_generate(&self, module: &str) -> Result<serde_json::Value> {
-        let frozen = self.module_generator(module)?;
-        let generate = frozen
-            .get("generate")
-            .map_err(|_| anyhow!("Module Generator {module} has no generate(objects) function"))?;
-        self.call_with_objects(&generate)
+    /// Validation of every Module of the run (adr/0012).
+    pub fn validate(&self) -> Result<()> {
+        let all: Vec<String> = self.modules.keys().cloned().collect();
+        self.validate_modules(&all)
     }
 
-    /// Checks all objects, then asks every Module Generator for its files.
+    /// What the Module Generator of `module` returns; refused unless its
+    /// Validation passed since the objects last changed.
+    fn call_generate(&self, module: &str) -> Result<serde_json::Value> {
+        let generator = self.generator(module)?;
+        if !self.validated.borrow().contains(module) {
+            bail!("Module Generator {module}: not run, the Module has not passed Validation (adr/0012)");
+        }
+        self.phase.set(Phase::Generate);
+        *self.running.borrow_mut() = Some(module.to_string());
+        let result = self.call_with_objects(&generator.generate, &generator.reads);
+        *self.running.borrow_mut() = None;
+        self.phase.set(Phase::Evaluate);
+        result
+    }
+
+    /// Asks every Module Generator for its files; each Module must have passed
+    /// Validation (`validate()`).
     pub fn generate(&self) -> Result<BTreeMap<String, BTreeMap<String, FileRequest>>> {
-        self.run_checks()?;
         let mut all = BTreeMap::new();
         for name in self.modules.keys() {
             all.insert(name.clone(), parse_files(name, self.call_generate(name)?)?);
         }
         Ok(all)
+    }
+
+    /// The Rules (labels) tests made fail with `assert_fails`.
+    pub fn covered(&self) -> BTreeSet<String> {
+        self.covered.borrow().clone()
     }
 
     /// Runs every `test_*` function of a test file, each with no declared objects.
@@ -580,7 +986,9 @@ impl Engine {
             names.sort();
             for name in &names {
                 self.objects.borrow_mut().clear();
+                self.validated.borrow_mut().clear();
                 self.module_test.set(false);
+                self.test_modules.borrow_mut().take();
                 self.reported.borrow_mut().take();
                 let test = env.get(name).expect("listed name exists");
                 eval.eval_function(test, &[], &[])
@@ -616,31 +1024,45 @@ mod tests {
     use super::*;
     use crate::testutil::TempDir;
 
-    /// A Domain with a `thing(name, n)` built-in whose `_check` refuses n < 0, and a
-    /// Module `M` whose generator renders one file and fails on request.
+    /// A Domain with a `thing(name, n)` built-in whose Rule refuses n < 0, and a
+    /// Module `M` whose Rule refuses a thing named `fail` and whose generator
+    /// renders one file.
     fn world(dir: &TempDir) -> Engine {
         dir.write(
             "domains/things/domain.star",
+            "def thing(name, n = 0):\n    declare(\"thing\", name = name, n = n)\n",
+        );
+        dir.write(
+            "domains/things/rules.star",
             r#"
-def thing(name, n = 0):
-    declare("thing", name = name, n = n)
-
-def _check(objects):
-    for t in objects.get("thing", []):
+def _not_negative(objects):
+    for t in objects.thing:
         if t.n < 0:
             error(t, "thing `%s`: n must not be negative" % t.name)
+
+rule(name = "n-not-negative", reads = ["thing"], check = _not_negative)
 "#,
         );
         dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
         dir.write(
-            "modules/M/generator/module.star",
+            "modules/M/generator/rules.star",
             r#"
-def generate(objects):
-    things = objects.get("thing", [])
-    for t in things:
+def _no_fail(objects):
+    for t in objects.thing:
         if t.name == "fail":
             error(None, "M cannot generate `fail`")
+
+rule(name = "no-fail", reads = ["thing"], check = _no_fail, autosar = ["SWS_M_00001"])
+"#,
+        );
+        dir.write(
+            "modules/M/generator/module.star",
+            r#"
+def _generate(objects):
+    things = objects.thing
     return {"M_Cfg.h": ("M_Cfg.h.j2", {"count": len(things), "big": hex(things[0].n) if things else ""})}
+
+generator(reads = ["thing"], generate = _generate)
 "#,
         );
         let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
@@ -660,19 +1082,147 @@ def generate(objects):
         let engine = world(&dir);
         let config = dir.write("config.star", "\nthing(name = \"a\", n = -1)\n");
         engine.run_file(&config, Role::Config).expect("config runs");
-        let message = error_of(engine.generate());
+        let message = error_of(engine.validate());
         assert!(message.starts_with(&format!("{}:2:", config.display())), "{message}");
-        assert!(message.contains("thing `a`: n must not be negative"), "{message}");
+        assert!(message.contains("thing `a`: n must not be negative [things/n-not-negative]"), "{message}");
     }
 
     #[test]
-    fn errors_of_a_module_generator_fall_back_to_the_config_source() {
+    fn errors_of_a_module_rule_fall_back_to_the_config_source() {
         let dir = TempDir::new();
         let engine = world(&dir);
         let config = dir.write("config.star", "thing(name = \"fail\")\n");
         engine.run_file(&config, Role::Config).expect("config runs");
+        let message = error_of(engine.validate());
+        assert_eq!(message, format!("{}: M cannot generate `fail` [M/no-fail]", config.display()));
+    }
+
+    #[test]
+    fn validation_reports_every_error_of_a_stage_sorted_by_line() {
+        let dir = TempDir::new();
+        let engine = world(&dir);
+        let config = dir.write("config.star", "thing(name = \"b\", n = -2)\nthing(name = \"a\", n = -1)\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        let message = error_of(engine.validate());
+        let lines: Vec<&str> = message.lines().collect();
+        assert_eq!(lines.len(), 2, "{message}");
+        assert!(lines[0].contains(":1:") && lines[0].contains("thing `b`"), "{message}");
+        assert!(lines[1].contains(":2:") && lines[1].contains("thing `a`"), "{message}");
+    }
+
+    #[test]
+    fn module_rules_run_only_after_the_domain_rules_passed() {
+        let dir = TempDir::new();
+        let engine = world(&dir);
+        let config = dir.write("config.star", "thing(name = \"fail\", n = -1)\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        let message = error_of(engine.validate());
+        assert!(message.contains("[things/n-not-negative]"), "{message}");
+        assert!(!message.contains("[M/no-fail]"), "{message}");
+    }
+
+    #[test]
+    fn generation_is_refused_without_validation() {
+        let dir = TempDir::new();
+        let engine = world(&dir);
+        let config = dir.write("config.star", "thing(name = \"a\")\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
         let message = error_of(engine.generate());
-        assert_eq!(message, format!("{}: M cannot generate `fail`", config.display()));
+        assert!(message.contains("Module Generator M: not run, the Module has not passed Validation"), "{message}");
+        engine.validate().expect("valid");
+        assert_eq!(engine.generate().expect("generates")["M"]["M_Cfg.h"].context["count"], 1);
+    }
+
+    #[test]
+    fn error_is_refused_during_generation() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "def thing():\n    declare(\"thing\")\n");
+        dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
+        dir.write(
+            "modules/M/generator/module.star",
+            "def _g(objects):\n    error(None, \"too late\")\n\ngenerator(reads = [], generate = _g)\n",
+        );
+        let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
+        let engine = Engine::new(&dir.path().join("domains"), vec![module]).expect("engine");
+        engine.validate().expect("valid");
+        let message = error_of(engine.generate());
+        assert!(message.contains("too late\nModule Generator M reported this during Generation"), "{message}");
+    }
+
+    #[test]
+    fn a_rule_sees_only_the_kinds_it_reads() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "def a():\n    declare(\"a\")\n\ndef b():\n    declare(\"b\")\n");
+        dir.write(
+            "domains/d/rules.star",
+            "def _peek(objects):\n    return len(objects.b)\n\nrule(name = \"peek\", reads = [\"a\"], check = _peek)\n",
+        );
+        let engine = Engine::new(&dir.path().join("domains"), vec![]).expect("engine");
+        let config = dir.write("config.star", "a()\nb()\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        let message = error_of(engine.validate());
+        assert!(message.contains("the Rule failed (it reads a)"), "{message}");
+        assert!(message.contains("[d/peek]"), "{message}");
+    }
+
+    #[test]
+    fn rules_and_generators_are_declared_in_their_own_files() {
+        let cases = [
+            ("domains/d/domain.star", "rule(name = \"x\", reads = [], check = lambda o: None)\n", "rule() belongs in a rules.star"),
+            ("domains/d/rules.star", "rule(name = \"Bad_Name\", reads = [], check = lambda o: None)\n", "a name is lowercase letters"),
+            ("domains/d/rules.star", "rule(name = \"x\", reads = \"a\", check = lambda o: None)\n", "reads must be a list of strings"),
+            ("domains/d/rules.star", "rule(name = \"x\", reads = [], check = 1)\n", "check must be a function"),
+            (
+                "domains/d/rules.star",
+                "rule(name = \"x\", reads = [], check = lambda o: None)\nrule(name = \"x\", reads = [], check = lambda o: None)\n",
+                "rule `x` declared twice",
+            ),
+            ("domains/d/domain.star", "def _check(objects):\n    pass\n", "Domain d defines _check"),
+        ];
+        for (file, text, expected) in cases {
+            let dir = TempDir::new();
+            dir.write("domains/d/domain.star", "");
+            dir.write(file, text);
+            let message = error_of(Engine::new(&dir.path().join("domains"), vec![]));
+            assert!(message.contains(expected), "{file}: {message}");
+        }
+    }
+
+    #[test]
+    fn a_module_star_must_call_generator_once() {
+        for (text, expected) in [
+            ("def generate(objects):\n    return {}\n", "does not call generator("),
+            (
+                "generator(reads = [], generate = lambda o: {})\ngenerator(reads = [], generate = lambda o: {})\n",
+                "generator() called more than once",
+            ),
+        ] {
+            let dir = TempDir::new();
+            dir.write("domains/d/domain.star", "");
+            dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
+            dir.write("modules/M/generator/module.star", text);
+            let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
+            let engine = Engine::new(&dir.path().join("domains"), vec![module]).expect("engine");
+            engine.validate().expect("valid");
+            let message = error_of(engine.generate());
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn rules_are_listed_with_their_owner_reads_and_autosar_references() {
+        let dir = TempDir::new();
+        let engine = world(&dir);
+        let rules = engine.rules().expect("rules");
+        let listed: Vec<(String, Vec<String>, Vec<String>)> =
+            rules.iter().map(|r| (r.label(), r.reads.clone(), r.autosar.clone())).collect();
+        assert_eq!(
+            listed,
+            vec![
+                ("things/n-not-negative".to_string(), vec!["thing".to_string()], vec![]),
+                ("M/no-fail".to_string(), vec!["thing".to_string()], vec!["SWS_M_00001".to_string()]),
+            ]
+        );
     }
 
     #[test]
@@ -681,6 +1231,7 @@ def generate(objects):
         let engine = world(&dir);
         let config = dir.write("config.star", "thing(name = \"a\", n = 0x18daf11012345678)\n");
         engine.run_file(&config, Role::Config).expect("config runs");
+        engine.validate().expect("valid");
         let files = engine.generate().expect("generates");
         assert_eq!(files["M"]["M_Cfg.h"].context["big"], "0x18daf11012345678");
     }
@@ -702,11 +1253,15 @@ def generate(objects):
         let dir = TempDir::new();
         dir.write("domains/d/domain.star", "");
         dir.write("modules/A/module.toml", "[module]\nname = \"A\"\n");
-        dir.write("modules/A/generator/module.star", "load(\"@B\", \"x\")\ndef generate(objects):\n    return {}\n");
+        dir.write(
+            "modules/A/generator/module.star",
+            "load(\"@B\", \"x\")\ngenerator(reads = [], generate = lambda o: {})\n",
+        );
         dir.write("modules/B/module.toml", "[module]\nname = \"B\"\n");
-        dir.write("modules/B/generator/module.star", "x = 1\ndef generate(objects):\n    return {}\n");
+        dir.write("modules/B/generator/module.star", "x = 1\ngenerator(reads = [], generate = lambda o: {})\n");
         let modules = ["A", "B"].map(|m| ModuleInfo::read(&dir.path().join("modules").join(m)).expect("module.toml"));
         let engine = Engine::new(&dir.path().join("domains"), modules.to_vec()).expect("engine");
+        engine.validate().expect("valid");
         let message = error_of(engine.generate());
         assert!(message.contains("cannot load @B: not in `depends` of its module.toml"), "{message}");
     }
@@ -722,12 +1277,13 @@ def generate(objects):
         dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
         dir.write(
             "modules/M/generator/module.star",
-            "load(\"//domains/d/shared.star\", \"twice\")\ndef generate(objects):\n    return {\"a.h\": (\"a.h.j2\", {\"n\": twice(objects[\"thing\"][0].n)})}\n",
+            "load(\"//domains/d/shared.star\", \"twice\")\ndef _g(objects):\n    return {\"a.h\": (\"a.h.j2\", {\"n\": twice(objects.thing[0].n)})}\ngenerator(reads = [\"thing\"], generate = _g)\n",
         );
         let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
         let engine = Engine::new(&dir.path().join("domains"), vec![module]).expect("engine");
         let config = dir.write("config.star", "thing()\n");
         engine.run_file(&config, Role::Config).expect("config runs");
+        engine.validate().expect("valid");
         assert_eq!(engine.generate().expect("generates")["M"]["a.h"].context["n"], 6);
         // Loaded under a private name, it is not a Config Source built-in.
         let config = dir.write("config2.star", "_LIMIT\n");
@@ -736,13 +1292,36 @@ def generate(objects):
     }
 
     #[test]
+    fn rules_and_module_generators_share_a_sibling_file() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "def thing(n):\n    declare(\"thing\", n = n)\n");
+        dir.write("modules/M/module.toml", "[module]\nname = \"M\"\n");
+        dir.write("modules/M/generator/limits.star", "MAX = 2\n");
+        dir.write(
+            "modules/M/generator/rules.star",
+            "load(\":limits.star\", \"MAX\")\ndef _max(objects):\n    for t in objects.thing:\n        if t.n > MAX:\n            error(t, \"above %d\" % MAX)\nrule(name = \"max\", reads = [\"thing\"], check = _max)\n",
+        );
+        dir.write(
+            "modules/M/generator/module.star",
+            "load(\":limits.star\", \"MAX\")\ngenerator(reads = [], generate = lambda o: {\"a.h\": (\"a.h.j2\", {\"max\": MAX})})\n",
+        );
+        let module = ModuleInfo::read(&dir.path().join("modules/M")).expect("module.toml");
+        let engine = Engine::new(&dir.path().join("domains"), vec![module]).expect("engine");
+        let config = dir.write("config.star", "thing(n = 3)\n");
+        engine.run_file(&config, Role::Config).expect("config runs");
+        assert!(error_of(engine.validate()).contains("above 2 [M/max]"));
+    }
+
+    #[test]
     fn loads_outside_domains_and_cycles_are_refused() {
         let cases = [
             ("load(\"//domains/../x.star\", \"x\")", "is not a .star file under domains/"),
             ("load(\"//domains/d/a.txt\", \"x\")", "is not a .star file under domains/"),
-            ("load(\"other.star\", \"x\")", "only \"//domains/<path>.star\" can be loaded"),
-            ("load(\"@M\", \"x\")", "only \"//domains/<path>.star\" can be loaded"),
+            ("load(\":../x.star\", \"x\")", "is not a .star file next to the loading one"),
+            ("load(\"other.star\", \"x\")", "only \"//domains/<path>.star\", \":<file>.star\" can be loaded"),
+            ("load(\"@M\", \"x\")", "only \"//domains/<path>.star\", \":<file>.star\" can be loaded"),
             ("load(\"//domains/d/a.star\", \"x\")", "load cycle through"),
+            ("load(\":a.star\", \"x\")", "load cycle through"),
         ];
         for (load, expected) in cases {
             let dir = TempDir::new();

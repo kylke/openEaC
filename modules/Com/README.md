@@ -77,7 +77,7 @@ Learned from the Com sources; Upstream ships no example Config. The Module Gener
 
 Kept as they are (Upstream is never edited):
 
-- Com does not compile without at least one received and one sent I-PDU (code outside its `COM_MAX_RXIPDU_NUMBER` / `COM_MAX_TXIPDU_NUMBER` guards). The Module Generator refuses an ECU that only sends or only receives.
+- Com does not compile without at least one received and one sent I-PDU (code outside its `COM_MAX_RXIPDU_NUMBER` / `COM_MAX_TXIPDU_NUMBER` guards). The Rule `Com/sends-and-receives` refuses an ECU that only sends or only receives.
 
 ## Overrides
 

@@ -8,12 +8,12 @@
 # gets one transmit (HTH) and one receive (HRH) hardware object, BASIC-CAN: CanIf
 # filters received ids in software. Upper layer: PduR only.
 
-load("@PduR", "ecu_frames")
+load("@PduR", "ECU_FRAMES_READS", "ecu_frames")
 load("//domains/development/settings.star", "development_policy")
 
 FILES = ["CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_Cfg.c", "CanIf_PBcfg.h", "CanIf_PBcfg.c"]
 
-def generate(objects):
+def _generate(objects):
     # PduR is in CanIf's depends (module.toml): always configured with it.
     frames = ecu_frames(objects)
     tx = frames.tx if frames else []
@@ -76,3 +76,5 @@ def _names_by_id(controllers):
     for c in controllers:
         out[c.id] = c.name
     return out
+
+generator(reads = ECU_FRAMES_READS + ["development"], generate = _generate)

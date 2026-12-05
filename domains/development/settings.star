@@ -7,6 +7,6 @@ DEFAULTS = struct(error_detection = True, version_info_apis = False, halt = None
 
 def development_policy(objects):
     """The Application's development() settings, or the defaults when its Config
-    Source does not call development()."""
-    settings = objects.get("development", [])
+    Source does not call development(). objects: reads `development`."""
+    settings = objects.development
     return settings[0] if settings else DEFAULTS
