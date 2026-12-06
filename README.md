@@ -15,8 +15,8 @@ them from idea to running code fast.
   vehicle network, as DBC, LDF or ARXML files) and the ECU's own configuration are separate files
   in separate formats, joined by import steps. Here they are one Starlark model: the OEM's Network
   Description, the Network Extension of each supplier and the ECU's Config Source. The Config
-  Generator checks that model against its Rules, AUTOSAR's constraints among them, and generates
-  the Configs from it directly.
+  Generator checks that model against the Rules of the Domains and Modules, AUTOSAR's constraints
+  among them, and generates the Configs from it directly.
 - **Planned:** reading AUTOSAR inputs (DBC, LDF, ARXML) into this model.
 
 ## Quick start
