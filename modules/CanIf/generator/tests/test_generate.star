@@ -2,6 +2,7 @@
 # CanIf Module Generator: controllers, hardware objects and Pdus.
 
 load("../../../../domains/communication/network.star", "bus", "frame", "network", "signal")
+load("../../../generator_tests.star", "a_target")
 
 NET = network(
     language = 1,
@@ -18,6 +19,7 @@ NET = network(
 )
 
 def _network():
+    a_target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     can_controller(name = "CAN3", id = 3, transmit_object = 4, receive_object = 6)
     implements(network = NET, ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN3"})
@@ -54,9 +56,21 @@ def test_pdus_carry_can_ids_lengths_and_pdur_ids():
     ])
 
 def test_ecum_wakeup_type_is_declared_without_ecum():
+    a_target()
     assert_eq(_context()["wakeup_source_type"], True)
 
 def test_five_files():
+    a_target()
     assert_eq(sorted(generate("CanIf").keys()), [
         "CanIf_Cfg.c", "CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_PBcfg.c", "CanIf_PBcfg.h",
     ])
+
+def _switches():
+    ctx = _context()
+    return (ctx["dev_error_detect"], ctx["version_info_api"])
+
+def test_error_detection_and_version_info_follow_the_project_policy():
+    a_target()
+    assert_eq(_switches(), (True, False))  # development()'s defaults
+    development(error_detection = False, version_info_apis = True)
+    assert_eq(_switches(), (False, True))
