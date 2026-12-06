@@ -37,3 +37,9 @@ def test_det_names_are_reserved():
 
 def test_four_files():
     assert_eq(sorted(generate("Det").keys()), ["Det_Cfg.c", "Det_Cfg.h", "Det_Externals.c", "Det_Externals.h"])
+
+def test_a_reserved_name_points_at_its_declaration():
+    error_hook(function = "App_OnError")
+    development(halt = "Det_Halt")  # line 43
+    assert_fails(lambda: generate("Det"), "halt `Det_Halt`: the Det_ prefix belongs to the Det Module")
+    assert_fails(lambda: generate("Det"), "test_generate.star:43:")
