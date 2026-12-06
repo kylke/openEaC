@@ -76,3 +76,7 @@ def test_names_are_c_identifiers():
 def test_tick_must_be_positive():
     os(tick_us = 0)
     assert_fails(validate, "tick_us must be positive, got 0")
+
+def test_stack_size_must_not_be_negative():
+    task(name = "A", priority = 1, stack_size = -8)
+    assert_fails(validate, "task `A`: stack_size must not be negative")

@@ -99,3 +99,7 @@ def test_hardware_objects_are_not_negative():
 def test_the_last_hardware_object_passes():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 65534)
     validate()
+
+def test_controller_isr_priority_is_at_least_1():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 0)
+    assert_fails(validate, "can_controller `CAN0`: isr_priority must be at least 1")
