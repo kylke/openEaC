@@ -84,8 +84,9 @@ function(eac_module name)
             message(FATAL_ERROR "${dir}/module.toml: write `${key} = [...]` on one line, "
                 "at the start of the line: CMake reads only that form (got: ${line})")
         endif()
-        string(REGEX MATCHALL "\"[A-Za-z0-9_]+\"" ${key} "${line}")
-        string(REPLACE "\"" "" ${key} "${${key}}")
+        # "Name" or 'Name' (a TOML literal string, which the Config Generator reads too)
+        string(REGEX MATCHALL "[\"'][A-Za-z0-9_]+[\"']" ${key} "${line}")
+        string(REGEX REPLACE "[\"']" "" ${key} "${${key}}")
     endforeach()
 
     set(sources "")
