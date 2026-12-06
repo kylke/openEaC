@@ -38,10 +38,12 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
           # The review command launches subagents (a check, a summary, four reviewers,
-          # then validators): without the agent tool it stops early or posts nothing.
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment,Agent,Task"'
+          # then validators). Left to judge, the main session skipped them on a small
+          # diff and posted "No issues found" anyway (PR #65): the prompt asks for
+          # every step, and the session runs on Opus, which follows long instructions.
+          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }} Follow every step of this command: always launch the agents it names, however small the diff, and post only what they checked.'
+          claude_args: '--model claude-opus-5-5 --allowedTools "mcp__github_inline_comment__create_inline_comment,Agent,Task"'
           # The transcript in the job log (the repository is private), to see what
           # the review did; turn it off once the reviews are trusted.
           show_full_output: true
