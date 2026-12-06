@@ -33,7 +33,7 @@ Learned from `Det.c`; Upstream ships no example Config. The Module Generator enc
 - The Config is four files: `Det_Cfg.h` (switches, table sizes, `Det_ConfigType`, `Det_ModuleType`, `DET_PARAM_UNUSED`), `Det_Cfg.c` (`Det_Config`), `Det_Externals.h` / `Det_Externals.c` (hook prototypes, the tables `Det_GetErrorHookTable`, `Det_GetRuntimeErrorCalloutTable`, `Det_GetTransientFaultCalloutTable`, and `Det_EndlessLoop`).
 - Tables are declared only when not empty: `Det.c` uses them under `DET_SIZE_OF_..._TABLE > 0U`.
 - `DET_SIZE_OF_NON_BSW_MODULE_CFG 0U` turns the reporter filter off, so `Det_ConfigType` is never read; `Det_Init` still needs a non-NULL pointer.
-- Hook names starting with `Det_` are refused: a hook named like Det's API would call Det from within Det.
+- Hook and halt names starting with `Det_` are refused (`Det/no-det-names`): a hook named like Det's API would call Det from within Det.
 
 ## Module Tests
 
