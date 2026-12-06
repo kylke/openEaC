@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0003; amended: Domains and Module Generators may load shared Starlark from `domains/`
+status: accepted, amends ADR-0003; amended: Domains and Module Generators may load shared Starlark from `domains/`; amended by ADR-0012: conditions are Rules, checked in a Validation before Generation
 ---
 
 # Domains and Module Generators, in Starlark
