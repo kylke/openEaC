@@ -195,11 +195,11 @@ def test_the_longest_tick_passes():
 # What the Feature Table says is declared reaches the Config as declared.
 
 def test_hooks_follow_os_and_default_to_off():
-    _target()
+    a_target()
     assert_eq(_context()["hooks"], {"startup": False, "shutdown": False, "error": False, "pretask": False, "posttask": False})
 
 def test_each_hook_is_its_own_switch():
-    _target()
+    a_target()
     os(startup_hook = True, posttask_hook = True)
     assert_eq(_context()["hooks"], {"startup": True, "shutdown": False, "error": False, "pretask": False, "posttask": True})
 
