@@ -36,3 +36,9 @@ def test_reports_must_not_be_empty():
 def test_report_kind_listed_twice():
     error_hook(function = "App_OnError", reports = ["runtime", "runtime"])
     assert_fails(validate, "lists `runtime` twice")
+
+def test_halt_is_not_also_an_error_hook():
+    development(halt = "App_OnError")
+    error_hook(function = "App_OnError")  # line 42
+    assert_fails(validate, "error_hook `App_OnError` is also development(halt) (at ")
+    assert_fails(validate, "test_development.star:42:")

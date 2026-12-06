@@ -51,3 +51,12 @@ def _hook_report_kinds(objects):
             seen.append(r)
 
 rule(name = "hook-report-kinds", reads = ["error_hook"], check = _hook_report_kinds)
+
+def _halt_not_a_hook(objects):
+    # Det_Externals.h would declare the function twice, with two signatures.
+    for s in objects.development[:1]:
+        for h in objects.error_hook:
+            if s.halt != None and s.halt == h.function:
+                error(h, "error_hook `%s` is also development(halt) (at %s): a halt function is void f(void), a hook is not" % (h.function, s.location))
+
+rule(name = "halt-not-a-hook", reads = ["development", "error_hook"], check = _halt_not_a_hook)
