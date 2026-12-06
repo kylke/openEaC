@@ -10,19 +10,9 @@ load("//domains/development/settings.star", "development_policy")
 
 FILES = ["Det_Cfg.h", "Det_Cfg.c", "Det_Externals.h", "Det_Externals.c"]
 
-def _no_det_names(obj, what, name):
-    # A hook named like Det's own API would call Det from within Det.
-    if name.startswith("Det_"):
-        error(obj, "%s `%s`: the Det_ prefix belongs to the Det Module" % (what, name))
-
-def generate(objects):
+def _generate(objects):
     policy = development_policy(objects)
-    hooks = objects.get("error_hook", [])
-
-    if policy.halt != None:
-        _no_det_names(policy, "halt", policy.halt)
-    for h in hooks:
-        _no_det_names(h, "error_hook", h.function)
+    hooks = objects.error_hook
 
     def table(kind):
         return [h.function for h in hooks if kind in h.reports]
@@ -37,3 +27,5 @@ def generate(objects):
         halt = policy.halt,
     )
     return {f: (f + ".j2", context) for f in FILES}
+
+generator(reads = ["development", "error_hook"], generate = _generate)

@@ -6,7 +6,7 @@
 # Reads the Communication Domain. Every Frame the Application's ECU sends or
 # receives carries one PDU (network.star, language 1), which is one Pdu in every
 # layer: ecu_frames() assigns their handle ids, and the Com and CanIf Module
-# Generators load it, so the layers agree.
+# Generators (and Com's Rules) load it, so the layers agree.
 #
 # Routes are 1:1 interface routes: Com -> CanIf for sent Frames, CanIf -> Com for
 # received ones. PduR source ids are the sent Frames then the received ones; its
@@ -20,8 +20,12 @@ FILES = ["PduR_Cfg.h", "PduR_Cfg.c", "PduR_PBcfg.h", "PduR_PBcfg.c", "PduR_Com.h
 UPPER = "Com"
 LOWER = "CanIf"
 
+# The kinds of objects ecu_frames() reads: a Rule or generator calling it reads them.
+ECU_FRAMES_READS = ["implements", "can_controller", "signal", "pdu", "frame"]
+
 def ecu_frames(objects):
-    """The Frames of the Application's ECU, for every communication Module.
+    """The Frames of the Application's ECU, for every communication Module
+    (objects: reads ECU_FRAMES_READS).
     Returns None when the Application implements no ECU, else a struct:
       ecu         the ECU name
       tx, rx      sent and received Frames, by CAN controller id then name (so
@@ -39,13 +43,13 @@ def ecu_frames(objects):
                     pdur_dest  the destination Pdu of that route (one per route)
       controllers the Target's CAN controllers the ECU uses, by id.
     """
-    roles = objects.get("implements", [])
+    roles = objects.implements
     if not roles:
         return None
     role = roles[0]
-    controllers = {c.name: c for c in objects.get("can_controller", [])}
-    signals = objects.get("signal", [])
-    pdus = {p.name: p for p in objects.get("pdu", [])}
+    controllers = {c.name: c for c in objects.can_controller}
+    signals = objects.signal
+    pdus = {p.name: p for p in objects.pdu}
 
     def with_signals(f, own, ids):
         p = pdus[f.pdu]
@@ -73,7 +77,7 @@ def ecu_frames(objects):
     def received(f):
         return [s for s in signals if s.pdu == f.pdu and role.ecu in s.receivers]
 
-    frames = [f for f in objects.get("frame", []) if sent(f) or received(f)]
+    frames = [f for f in objects.frame if sent(f) or received(f)]
     frames = sorted(frames, key = lambda f: (controllers[role.buses[f.bus]].id, f.name))
     sent_frames = [f for f in frames if sent(f)]
     received_frames = [f for f in frames if received(f)]
@@ -85,10 +89,7 @@ def ecu_frames(objects):
         key = lambda c: c.id,
     ))
 
-def generate(objects):
-    for needed in [UPPER, LOWER]:
-        if needed not in modules():
-            error(None, "PduR routes between Com and CanIf: the Application needs the %s Module" % needed)
+def _generate(objects):
     frames = ecu_frames(objects)
     tx = frames.tx if frames else []
     rx = frames.rx if frames else []
@@ -123,3 +124,5 @@ def generate(objects):
         routes = routes,
     )
     return {f: (f + ".j2", context) for f in FILES}
+
+generator(reads = ECU_FRAMES_READS + ["development"], generate = _generate)
