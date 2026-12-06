@@ -64,3 +64,13 @@ def test_five_files():
     assert_eq(sorted(generate("CanIf").keys()), [
         "CanIf_Cfg.c", "CanIf_Cfg.h", "CanIf_CfgTypes.h", "CanIf_PBcfg.c", "CanIf_PBcfg.h",
     ])
+
+def _switches():
+    ctx = _context()
+    return (ctx["dev_error_detect"], ctx["version_info_api"])
+
+def test_error_detection_and_version_info_follow_the_project_policy():
+    a_target()
+    assert_eq(_switches(), (True, False))  # development()'s defaults
+    development(error_detection = False, version_info_apis = True)
+    assert_eq(_switches(), (False, True))
