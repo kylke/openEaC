@@ -55,6 +55,10 @@ add_test(NAME upstream-copies-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/gather-upstream" --all --check)
 set_tests_properties(upstream-copies-up-to-date PROPERTIES LABELS "modules")
 
+# The scripts eac_add_application() writes quote what sh would split (cmake/Shell.cmake).
+add_test(NAME cmake-shell-quoting COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/cmake/tests/shell.cmake")
+set_tests_properties(cmake-shell-quoting PROPERTIES LABELS "tools")
+
 # OEM Deliveries are used as delivered (adr/0009).
 add_test(NAME network-deliveries-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
