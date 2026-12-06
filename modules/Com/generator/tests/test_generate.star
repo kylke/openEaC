@@ -2,6 +2,7 @@
 # Com Module Generator: Signal layout and buffers, transmission modes, timeouts.
 
 load("../../../../domains/communication/network.star", "bus", "extend", "frame", "network", "receiver", "signal")
+load("../../../generator_tests.star", "a_target")
 
 NET = network(
     language = 1,
@@ -38,6 +39,7 @@ TIMED = extend(NET, contributor = "door-supplier", ecus = ["Door"], receivers = 
 })
 
 def _network(net = NET):
+    a_target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     implements(network = net, ecu = "Door", buses = {"Body": "CAN0"})
     communication(main_period_ms = 10)
@@ -88,6 +90,7 @@ def test_value_buffers_hold_rx_then_tx_signals_by_type():
     assert_eq(buffers["64"], [("Clock", "0x0ULL")])
 
 def test_init_values_use_the_whole_buffer_width():
+    a_target()
     net = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
         frame(name = "Wide", bus = "Body", id = 0x120, sender = "Door", period_ms = 100, signals = [
             signal(name = "Max", start_bit = 0, bits = 32, init = 0xFFFFFFFF),
@@ -157,9 +160,11 @@ def test_a_timeout_without_receive_keeps_the_value_silently():
     ])
 
 def test_four_files():
+    a_target()
     assert_eq(sorted(generate("Com").keys()), ["Com_Cfg.c", "Com_Cfg.h", "Com_PBcfg.c", "Com_PBcfg.h"])
 
 def test_an_ecu_must_send_and_receive():
+    a_target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     only_sends = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door"], frames = [
         frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10),
@@ -168,17 +173,27 @@ def test_an_ecu_must_send_and_receive():
     assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")
 
 def test_an_ecu_that_only_receives_is_refused_at_its_implements():
+    a_target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     only_receives = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
         frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10, signals = [
             signal(name = "CmdValue", start_bit = 0, bits = 8, receivers = ["Door"]),
         ]),
     ])
-    implements(network = only_receives, ecu = "Door", buses = {"Body": "CAN0"})  # line 177
+    implements(network = only_receives, ecu = "Door", buses = {"Body": "CAN0"})  # line 183
     assert_fails(lambda: generate("Com"), "Com needs at least one Frame that `Door` sends and one it receives")
-    assert_fails(lambda: generate("Com"), "test_generate.star:177:")
+    assert_fails(lambda: generate("Com"), "test_generate.star:183:")
+
+def test_periods_and_timeouts_fit_16_bits():
+    a_target()
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    late = extend(NET, contributor = "door-supplier", ecus = ["Door"], receivers = {"Lock": {"Door": receiver(timeout_ms = 65536)}})
+    implements(network = late, ecu = "Door", buses = {"Body": "CAN0"})
+    communication(main_period_ms = 1)
+    assert_fails(lambda: generate("Com"), "signal `Lock`: timeout_ms (65536 ms) is more than 65535 main function periods")
 
 def _slow(period_ms, timeout_ms):
+    a_target()
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     slow = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
         frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = period_ms),
@@ -198,7 +213,3 @@ def test_periods_and_timeouts_count_at_most_65535_main_function_periods():
 def test_a_period_of_more_than_65535_main_function_periods_is_refused():
     _slow(period_ms = 655360, timeout_ms = 100)
     assert_fails(lambda: generate("Com"), "pdu `Status`: period_ms (655360 ms) is more than 65535 main function periods")
-
-def test_a_timeout_of_more_than_65535_main_function_periods_is_refused():
-    _slow(period_ms = 100, timeout_ms = 655360)
-    assert_fails(lambda: generate("Com"), "signal `Lock`: timeout_ms (655360 ms) is more than 65535 main function periods")
