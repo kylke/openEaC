@@ -105,7 +105,7 @@ One thing a Built-in declares (a task, an alarm, a Frame…), of one kind, remem
 _Avoid_: element, container (the AUTOSAR word), entry
 
 **Domain**:
-A group of related Config Source built-ins (e.g. OS: tasks and alarms; Communication: buses, ECUs, Frames, Signals) and the rules between the objects they declare, independent of any Module; several Module Generators may read the same Domain.
+A group of related Config Source built-ins (e.g. OS: tasks and alarms; Communication: buses, ECUs, Frames, Signals) and the Rules between the objects they declare, independent of any Module; several Module Generators may read the same Domain.
 _Avoid_: module (when the built-ins are meant), layer, plugin
 
 **Policy**:
@@ -121,8 +121,20 @@ The project-owned tool that turns a Config Source into a Config; it reads no ARX
 _Avoid_: configurator (that word refers to iSoft's ORIENTAIS tool), AUTOSAR generator
 
 **Module Generator**:
-The part of a Module that the Config Generator runs to produce that Module's share of a Config: its checks, derived values and templates.
+The part of a Module that the Config Generator runs to produce that Module's share of a Config: its Rules, derived values and templates.
 _Avoid_: plugin, config folder
+
+**Rule**:
+One named condition that the objects of a Config Source must meet, owned by a Domain or a Module, stating which kinds of Object it reads and, where it has one, the AUTOSAR requirement it enforces.
+_Avoid_: check, validator, constraint
+
+**Validation**:
+Running every Rule a Module needs (those of the Domains, its own and those of the Modules it depends on) on an Application's objects; a Module whose Validation has not passed is never generated.
+_Avoid_: checking, linting
+
+**Generation**:
+A Module Generator turning already validated objects into its share of the Config; it reports no errors about the Config Source.
+_Avoid_: rendering (only the last step), build
 
 **Config**:
 The C files that describe one Application's OS and BSW objects to the Upstream code it is compiled with.
