@@ -183,6 +183,9 @@ pub struct Engine {
     loading: RefCell<HashSet<PathBuf>>,
     /// Domain and Module Generator files being evaluated, innermost last.
     evaluating: RefCell<Vec<PathBuf>>,
+    /// Config Source files being evaluated (a Config Source, the network files
+    /// it loads): a load cycle among them is an error, not a stack overflow.
+    user_loading: RefCell<HashSet<PathBuf>>,
     /// Files of Domains and Module Generators: never the "where" of a declaration.
     library_files: RefCell<HashSet<String>>,
     modules: BTreeMap<String, ModuleInfo>,
@@ -668,6 +671,7 @@ impl Engine {
             lib_cache: RefCell::default(),
             loading: RefCell::default(),
             evaluating: RefCell::default(),
+            user_loading: RefCell::default(),
             library_files: RefCell::default(),
             modules: by_name,
             generators: RefCell::default(),
@@ -830,6 +834,16 @@ impl Engine {
     /// Evaluates a Target Description, a Config Source, or a file one of them or a
     /// test loads (e.g. a Network Description).
     fn eval_user_file(&self, path: &Path) -> Result<FrozenModule> {
+        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        if !self.user_loading.borrow_mut().insert(key.clone()) {
+            bail!("load cycle through {}", path.display());
+        }
+        let result = self.eval_user_file_once(path);
+        self.user_loading.borrow_mut().remove(&key);
+        result
+    }
+
+    fn eval_user_file_once(&self, path: &Path) -> Result<FrozenModule> {
         let ast = parse(path)?;
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         let loader = UserLoader { engine: self, dir };
@@ -1266,6 +1280,21 @@ generator(reads = ["thing"], generate = _generate)
             let message = error_of(engine.run_file(&config, Role::Config));
             assert!(message.contains(&format!("hex() needs a non-negative integer, got {shown}")), "{message}");
         }
+    }
+
+    #[test]
+    fn a_config_source_load_cycle_is_an_error() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "");
+        let engine = Engine::new(&dir.path().join("domains"), vec![]).expect("engine");
+        let a = dir.write("a.star", "load(\"b.star\", \"y\")\nx = 1\n");
+        dir.write("b.star", "load(\"a.star\", \"x\")\ny = 2\n");
+        let message = error_of(engine.run_file(&a, Role::Config));
+        assert!(message.contains("load cycle through"), "{message}");
+        assert!(message.contains("a.star"), "{message}");
+        let me = dir.write("me.star", "load(\"me.star\", \"x\")\nx = 1\n");
+        let message = error_of(engine.run_file(&me, Role::Config));
+        assert!(message.contains("load cycle through"), "{message}");
     }
 
     #[test]
