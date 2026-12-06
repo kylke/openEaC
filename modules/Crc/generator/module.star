@@ -23,9 +23,11 @@ METHODS = {
     "runtime": struct(mode = "CRC_RUNTIME", table_size = None),
 }
 
-def generate(objects):
+def _generate(objects):
     routines = [
         struct(name = name, method = METHODS["table"])
         for name in ROUTINES
     ]
     return {f: (f + ".j2", struct(routines = routines)) for f in FILES}
+
+generator(reads = [], generate = _generate)
