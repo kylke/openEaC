@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Config Source of the os-full Module Test (see adr/0003).
-# config/ is generated from this file: edit here, then build the config-os-full target.
+# generated/config/ is generated from this file: edit here, then build the config-os-full target.
 #
-# The Config Generator adds what every core needs: the idle task, the system
+# The Os Module Generator adds what every core needs: the idle task, the system
 # counter SystemTimer_Core0 (1 tick = tick_us) and the ISR driving it.
 
 os(startup_hook = True, shutdown_hook = True, error_hook = True, pretask_hook = True, posttask_hook = True, tick_us = 1000)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # OS Domain: the defaults of os() and the accessor every reader uses, so a default
-# is written once (adr/0005). Loaded by domain.star and by Module Generators; it
-# defines no Config Source built-in.
+# is written once (adr/0005). Loaded by domain.star and by the Module Generators
+# and Rules that read os() (the Os Module's); it defines no Config Source built-in.
 
 DEFAULTS = struct(
     startup_hook = False,
@@ -14,6 +14,6 @@ DEFAULTS = struct(
 
 def os_settings(objects):
     """The Application's os() settings, or the defaults when its Config Source does
-    not call os()."""
-    settings = objects.get("os", [])
+    not call os(). objects: reads `os`."""
+    settings = objects.os
     return settings[0] if settings else DEFAULTS

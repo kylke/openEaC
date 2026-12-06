@@ -41,9 +41,9 @@ A missing build tool stops the configure. A missing test tool skips the tests th
 
 | Path | What |
 |------|------|
-| `generator/` | Config Generator (Rust): runs Domains and Module Generators, renders the Config |
-| `domains/` | Config Source built-ins and their rules: `target`, `os`, `development`, `communication` |
-| `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Common`, `Arti`, libraries): Upstream copies, docs, Module Generator, CMake, Module Tests (`tests/`) |
+| `generator/` | Config Generator (Rust): runs the Domains, validates the Config Source against the Rules of the Domains and Modules, runs the Module Generators and renders the Config |
+| `domains/` | Config Source built-ins and their Rules: `target`, `os`, `development`, `communication` |
+| `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Crc`, and Library Modules such as `Common`, `Arti`, `IStdLib`, `Bfx`, `E2E`): Upstream copies, docs, Module Generator with its Rules, CMake, Module Tests (`tests/`) |
 | `testbed/` | Test Bed: the CMake project, ECU Applications (`apps/`), networks (`networks/`: the OEM's Network Description (its Delivery) and the Contributors' Network Extensions), Targets (`targets/`), the Module Test Library, Black-box Tests (`blackbox/`) |
 | `spec/` | Protocols with tools outside this repository: the Bus Channel (`bus-channel.md`) |
 | `tools/` | Dev container, `tools/dev`, `tools/gather-upstream`, `tools/check-deliveries`, `tools/check-format`, the Network Simulator (`netsim/`, submodule) |
