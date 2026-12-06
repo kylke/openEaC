@@ -18,26 +18,26 @@ def _controller():
 def test_an_error_of_a_pdu_points_at_implements():
     _controller()
     implements(network = _network(period_ms = 15), ecu = "Door", buses = {"Body": "CAN0"})  # line 20
-    assert_fails(check, "pdu `Status`: period_ms (15 ms) is not a multiple")
-    assert_fails(check, "test_locations.star:20:")
+    assert_fails(validate, "pdu `Status`: period_ms (15 ms) is not a multiple")
+    assert_fails(validate, "test_locations.star:20:")
 
 def test_an_error_of_a_receive_points_at_it():
     _controller()
     implements(network = _network(), ecu = "Door", buses = {"Body": "CAN0"})
     receive(signal = "Nope")  # line 27
-    assert_fails(check, "receive: unknown signal `Nope`")
-    assert_fails(check, "test_locations.star:27:")
+    assert_fails(validate, "receive: unknown signal `Nope`")
+    assert_fails(validate, "test_locations.star:27:")
 
 def test_communication_twice_points_at_the_second():
     communication(main_period_ms = 10)
     communication(main_period_ms = 20)  # line 33
-    assert_fails(check, "communication() called more than once")
-    assert_fails(check, "test_locations.star:33:")
+    assert_fails(validate, "communication() called more than once")
+    assert_fails(validate, "test_locations.star:33:")
 
 def test_a_role_on_a_bus_without_a_controller_points_at_implements():
     _controller()
     implements(network = _network(), ecu = "Door", buses = {"Body": "CAN9"})  # line 39
-    assert_fails(check, "test_locations.star:39:")
+    assert_fails(validate, "test_locations.star:39:")
 
 def test_a_check_of_network_star_points_at_the_network_file():
     assert_fails(lambda: frame(name = "F", bus = "Body", id = 0x300, sender = "Bcm", length = 9, period_ms = 10), "test_locations.star:43, in ")  # line 43
