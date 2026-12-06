@@ -9,7 +9,7 @@ EasyXMen's COM (`impl/BSWCode/Com`, AUTOSAR 4.9) with the Upstream reference man
 
 ## AUTOSAR features (adr/0006)
 
-Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_COM`, chapter 10. Times are converted to main function periods; one that is not a whole number of periods is an error.
+Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_COM`, chapter 10. Times are converted to main function periods: one that is not a whole number of periods is refused (Rules `communication/periods-multiple-of-main` and `communication/timeouts-multiple-of-main`), and so is one above 65535 periods, which Com keeps in 16 bits (`Com/cycles-fit`).
 
 | AUTOSAR container / parameter | Here | How |
 |---|---|---|
@@ -77,7 +77,7 @@ Learned from the Com sources; Upstream ships no example Config. The Module Gener
 
 Kept as they are (Upstream is never edited):
 
-- Com does not compile without at least one received and one sent I-PDU (code outside its `COM_MAX_RXIPDU_NUMBER` / `COM_MAX_TXIPDU_NUMBER` guards). The Module Generator refuses an ECU that only sends or only receives.
+- Com does not compile without at least one received and one sent I-PDU (code outside its `COM_MAX_RXIPDU_NUMBER` / `COM_MAX_TXIPDU_NUMBER` guards). The Rule `Com/sends-and-receives` refuses an ECU that only sends or only receives.
 
 ## Overrides
 
