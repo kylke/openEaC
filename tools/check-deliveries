@@ -30,7 +30,8 @@ NETWORKS = ROOT / "testbed" / "networks"
 # Where Starlark files that may load() a delivery live.
 SOURCES = [ROOT / "testbed", ROOT / "domains", ROOT / "modules"]
 SKIP = {"build", "generated", "__pycache__"}
-LOAD = re.compile(r'^\s*load\(\s*"([^"]+)"', re.MULTILINE)
+# load("x.star", ...) or load('x.star', ...): Starlark takes both quotes.
+LOAD = re.compile(r"""^\s*load\(\s*(?:"([^"]+)"|'([^']+)')""", re.MULTILINE)
 
 
 def sha256(path):
@@ -70,7 +71,7 @@ def check():
         for star in base.rglob("*.star"):
             if SKIP & set(star.relative_to(ROOT).parts):
                 continue
-            for target in LOAD.findall(star.read_text()):
+            for target in (double or single for double, single in LOAD.findall(star.read_text())):
                 if target.startswith("@"):
                     continue
                 path = (star.parent / target).resolve()
