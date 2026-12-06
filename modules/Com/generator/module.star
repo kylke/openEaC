@@ -75,8 +75,6 @@ def cycle_counts(frames):
     monitors ("timeout:<signal>"). The generator converts only these, and Com's
     Rule cycles-fit checks each one fits in 16 bits. frames: ecu_frames()."""
     counts = {}
-    if not frames:
-        return counts
     for f in frames.tx:
         if f.period_ms != None:
             counts["period:" + f.pdu] = struct(at = f, what = "pdu `%s`: period_ms" % f.pdu, ms = f.period_ms)
@@ -102,8 +100,7 @@ def _c_value(s, kind):
 def _generate(objects):
     # PduR is in Com's depends (module.toml): always configured with it.
     frames = ecu_frames(objects)
-    tx_frames = frames.tx if frames else []
-    rx_frames = frames.rx if frames else []
+    tx_frames, rx_frames = frames.tx, frames.rx
     policy = development_policy(objects)
     period = communication_settings(objects).main_period_ms
     receive = {r.signal: r for r in objects.receive}

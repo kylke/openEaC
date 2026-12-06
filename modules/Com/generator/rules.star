@@ -12,7 +12,7 @@ MAX_CYCLES = 0xFFFF
 def _sends_and_receives(objects):
     # Upstream Com does not compile without Rx or without Tx I-PDUs.
     frames = ecu_frames(objects)
-    if frames and (not frames.tx or not frames.rx):
+    if frames.ecu != None and (not frames.tx or not frames.rx):
         error(objects.implements[0], "Com needs at least one Frame that `%s` sends and one it receives (not supported yet: an ECU that only sends or only receives)" % frames.ecu)
 
 rule(name = "sends-and-receives", reads = ECU_FRAMES_READS, check = _sends_and_receives)
