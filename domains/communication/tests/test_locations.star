@@ -37,7 +37,8 @@ def test_communication_twice_points_at_the_second():
 def test_a_role_on_a_bus_without_a_controller_points_at_implements():
     _controller()
     implements(network = _network(), ecu = "Door", buses = {"Body": "CAN9"})  # line 39
+    assert_fails(validate, "implements: bus `Body`: `CAN9` is not a CAN controller of the Target (CAN0)")
     assert_fails(validate, "test_locations.star:39:")
 
 def test_a_check_of_network_star_points_at_the_network_file():
-    assert_fails(lambda: frame(name = "F", bus = "Body", id = 0x300, sender = "Bcm", length = 9, period_ms = 10), "test_locations.star:43, in ")  # line 43
+    assert_fails(lambda: frame(name = "F", bus = "Body", id = 0x300, sender = "Bcm", length = 9, period_ms = 10), "test_locations.star:44, in ")  # line 44
