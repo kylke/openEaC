@@ -17,7 +17,7 @@ them from idea to running code fast.
   Description, the Network Extension of each supplier and the ECU's Config Source. The Config
   Generator checks that model against the Rules of the Domains and Modules, AUTOSAR's constraints
   among them, and generates the Configs from it directly.
-- **Planned:** reading AUTOSAR inputs (DBC, LDF, ARXML) into this model.
+- **Planned:** reading the files OEMs deliver networks in (DBC, LDF, ARXML) into this model.
 
 ## Quick start
 
