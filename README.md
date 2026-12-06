@@ -1,8 +1,23 @@
-# openEaC
+# openEaC: ECU as Code
 
-[EasyXMen](https://atomgit.com/easyxmen/XMen) AUTOSAR OS and BSW packaged as Modules, configured
-as code (Starlark) by a generic Config Generator, and tested on an emulated board (QEMU) on a
-normal Linux laptop.
+openEaC builds the software of small CAN ECUs that are not safety relevant, and is made to take
+them from idea to running code fast.
+
+- **AUTOSAR code, modern tools.** The ECU runs the [EasyXMen](https://atomgit.com/easyxmen/XMen)
+  AUTOSAR OS and BSW. Their static code is taken unchanged from EasyXMen; openEaC writes the
+  generated part, the Config of each Module. No AUTOSAR authoring tool is involved: a Config
+  Generator (Rust) reads text files, CMake builds, and the tests run on an emulated board (QEMU) on
+  an ordinary Linux laptop.
+- **Configuration is code.** An ECU is described in Starlark, a small dialect of Python: plain
+  files that are diffed, reviewed and versioned like the rest of the code. An AI assistant can
+  change them quickly, and the Rules and the tests say right away whether the change holds.
+- **One model, from the network to the ECU.** In a classic AUTOSAR flow, the OEM's inputs (its
+  vehicle network, as DBC, LDF or ARXML files) and the ECU's own configuration are separate files
+  in separate formats, joined by import steps. Here they are one Starlark model: the OEM's Network
+  Description, the Network Extension of each supplier and the ECU's Config Source. The Config
+  Generator checks that model against its Rules, AUTOSAR's constraints among them, and generates
+  the Configs from it directly.
+- **Planned:** reading AUTOSAR inputs (DBC, LDF, ARXML) into this model.
 
 ## Quick start
 
