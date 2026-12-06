@@ -213,3 +213,9 @@ def test_periods_and_timeouts_count_at_most_65535_main_function_periods():
 def test_a_period_of_more_than_65535_main_function_periods_is_refused():
     _slow(period_ms = 655360, timeout_ms = 100)
     assert_fails(lambda: generate("Com"), "pdu `Status`: period_ms (655360 ms) is more than 65535 main function periods")
+
+def test_error_detection_and_version_info_follow_the_project_policy():
+    _network()
+    assert_eq((_context()["dev_error_detect"], _context()["version_info_api"]), (True, False))  # development()'s defaults
+    development(error_detection = False, version_info_apis = True)
+    assert_eq((_context()["dev_error_detect"], _context()["version_info_api"]), (False, True))
