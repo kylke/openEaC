@@ -66,6 +66,7 @@ def test_five_files():
     ])
 
 def test_error_detection_and_version_info_follow_the_project_policy():
+    _network()
     assert_eq((_context()["dev_error_detect"], _context()["version_info_api"]), (True, False))  # development()'s defaults
     development(error_detection = False, version_info_apis = True)
     assert_eq((_context()["dev_error_detect"], _context()["version_info_api"]), (False, True))
