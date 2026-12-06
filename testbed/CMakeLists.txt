@@ -59,6 +59,11 @@ set_tests_properties(upstream-copies-up-to-date PROPERTIES LABELS "modules")
 add_test(NAME cmake-shell-quoting COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/cmake/tests/shell.cmake")
 set_tests_properties(cmake-shell-quoting PROPERTIES LABELS "tools")
 
+# CMake links the Modules a module.toml names, as the Config Generator reads them
+# (modules/module_toml.cmake).
+add_test(NAME cmake-module-toml COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/cmake/tests/module_toml.cmake")
+set_tests_properties(cmake-module-toml PROPERTIES LABELS "modules")
+
 # OEM Deliveries are used as delivered (adr/0009).
 add_test(NAME network-deliveries-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
