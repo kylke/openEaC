@@ -2,6 +2,8 @@
 #
 # Test Bed build settings and the Application helper.
 
+include("${CMAKE_CURRENT_LIST_DIR}/Shell.cmake")
+
 # Warning settings: our code is strict, Upstream code only reports.
 set(EAC_STRICT_WARNINGS -Wall -Wextra -Werror)
 
@@ -113,7 +115,7 @@ function(eac_add_application name)
     # Debug script: emulator paused with a gdb server, console output on the
     # terminal, gdb attached in the foreground. An ECU Application's emulator opens
     # the gdb server only once a client is connected to each Bus Channel.
-    list(JOIN emulator " " emulator_cmd)
+    eac_shell_join(emulator_cmd ${emulator}) # a build path may hold a space
     if(ARG_MODULE_TEST)
         set(wait_for_gdb "")
     else()

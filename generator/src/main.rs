@@ -148,3 +148,93 @@ fn main() -> ExitCode {
         ExitCode::FAILURE
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::TempDir;
+
+    /// A Domain `things` with two Rules, and test files that make each fail.
+    fn world(dir: &TempDir) {
+        dir.write(
+            "domains/things/domain.star",
+            "def thing(name, n = 0):\n    declare(\"thing\", name = name, n = n)\n",
+        );
+        dir.write(
+            "domains/things/rules.star",
+            r#"
+def _not_negative(objects):
+    for t in objects.thing:
+        if t.n < 0:
+            error(t, "thing `%s`: n must not be negative" % t.name)
+
+def _named(objects):
+    for t in objects.thing:
+        if t.name == "":
+            error(t, "a thing needs a name")
+
+rule(name = "n-not-negative", reads = ["thing"], check = _not_negative)
+rule(name = "named", reads = ["thing"], check = _named)
+"#,
+        );
+        let fails = |config: &str, message: &str| {
+            format!("def test_it():\n    assert_fails(lambda: validate_with(), {message:?})\n\ndef validate_with():\n    {config}\n    validate()\n")
+        };
+        dir.write("tests/negative.star", &fails("thing(\"a\", n = -1)", "must not be negative"));
+        dir.write("tests/unnamed.star", &fails("thing(\"\")", "needs a name"));
+        dir.write("tests/both.star", &fails("thing(\"\", n = -1)", "needs a name"));
+    }
+
+    fn covers(dir: &TempDir, owner: &str, files: &[&str]) -> Result<ExitCode> {
+        test(&Args {
+            command: "test".into(),
+            domains: Some(dir.path().join("domains")),
+            covers: Some(owner.into()),
+            positional: files.iter().map(|f| dir.path().join("tests").join(f)).collect(),
+            ..Args::default()
+        })
+    }
+
+    fn error_of(result: Result<ExitCode>) -> String {
+        format!("{:#}", result.expect_err("expected an error"))
+    }
+
+    #[test]
+    fn covers_passes_when_the_test_files_together_make_every_rule_fail() {
+        let dir = TempDir::new();
+        world(&dir);
+        assert_eq!(covers(&dir, "things", &["negative.star", "unnamed.star"]).expect("covered"), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn covers_names_every_rule_no_test_makes_fail() {
+        let dir = TempDir::new();
+        world(&dir);
+        let message = error_of(covers(&dir, "things", &["negative.star"]));
+        assert!(
+            message.ends_with("Rules no test makes fail (assert_fails with a part of their error): things/named"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn covers_counts_only_the_rules_whose_error_is_asserted() {
+        let dir = TempDir::new();
+        world(&dir);
+        // Both Rules fail, the test asserts the error of `named` only.
+        let message = error_of(covers(&dir, "things", &["both.star"]));
+        assert!(
+            message
+                .ends_with("Rules no test makes fail (assert_fails with a part of their error): things/n-not-negative"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn covers_refuses_an_owner_with_no_rule() {
+        let dir = TempDir::new();
+        world(&dir);
+        let message = error_of(covers(&dir, "Things", &["negative.star"]));
+        assert!(message.contains("--covers Things: it declares no Rule"), "{message}");
+    }
+}
