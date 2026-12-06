@@ -203,4 +203,34 @@ mod tests {
         let message = format!("{:#}", render([&module], &bad, "").expect_err("undefined variable"));
         assert!(message.contains("Module M: rendering b.h from bad.h.j2"), "{message}");
     }
+
+    /// Booleans print as `True`, as in Jinja: templates spell out what C needs (`STD_ON`).
+    #[test]
+    fn templates_align_names_and_get_every_json_value() {
+        let dir = TempDir::new();
+        dir.write("M/module.toml", "[module]\nname = \"M\"\n");
+        dir.write(
+            "M/generator/templates/t.h.j2",
+            "{% set w = tasks | name_width %}\n{% for t in tasks %}\n#define {{ t.name | ljust(w) }} {{ t.id }}\n{% endfor %}\n\
+             {{ none | name_width }} {{ max }} {{ min }} {{ half }} {{ on }} {{ nothing is none }} {{ nested.list[1] }}\n",
+        );
+        let module = ModuleInfo::read(&dir.path().join("M")).expect("module.toml");
+        let context = serde_json::json!({
+            "tasks": [{"name": "Init", "id": 0}, {"name": "Background", "id": 1}],
+            "none": [],
+            "max": u64::MAX,
+            "min": i64::MIN,
+            "half": 0.5,
+            "on": true,
+            "nothing": null,
+            "nested": {"list": ["a", "b"]},
+        });
+        let request = FileRequest { template: "t.h.j2".into(), context };
+        let requests = BTreeMap::from([("M".to_string(), BTreeMap::from([("t.h".to_string(), request)]))]);
+        let rendered = render([&module], &requests, "").expect("render");
+        assert_eq!(
+            rendered[Path::new("M/t.h")],
+            "#define Init       0\n#define Background 1\n0 18446744073709551615 -9223372036854775808 0.5 True True b\n"
+        );
+    }
 }
