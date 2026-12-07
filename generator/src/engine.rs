@@ -1327,6 +1327,31 @@ generator(reads = ["thing"], generate = _generate)
     }
 
     #[test]
+    fn a_module_generator_with_depends_loads_only_those() {
+        // A has depends, but not B: the check looks for B among them.
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "");
+        dir.write("modules/A/module.toml", "[module]\nname = \"A\"\ndepends = [\"C\"]\n");
+        dir.write(
+            "modules/A/generator/module.star",
+            "load(\"@B\", \"x\")\ngenerator(reads = [], generate = lambda o: {})\n",
+        );
+        for m in ["B", "C"] {
+            dir.write(&format!("modules/{m}/module.toml"), &format!("[module]\nname = \"{m}\"\n"));
+            dir.write(
+                &format!("modules/{m}/generator/module.star"),
+                "x = 1\ngenerator(reads = [], generate = lambda o: {})\n",
+            );
+        }
+        let modules =
+            ["A", "B", "C"].map(|m| ModuleInfo::read(&dir.path().join("modules").join(m)).expect("module.toml"));
+        let engine = Engine::new(&dir.path().join("domains"), modules.to_vec()).expect("engine");
+        engine.validate().expect("valid");
+        let message = error_of(engine.generate());
+        assert!(message.contains("cannot load @B: not in `depends` of its module.toml"), "{message}");
+    }
+
+    #[test]
     fn a_module_generator_loads_only_its_depends() {
         let dir = TempDir::new();
         dir.write("domains/d/domain.star", "");
