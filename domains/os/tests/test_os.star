@@ -80,3 +80,9 @@ def test_tick_must_be_positive():
 def test_stack_size_must_not_be_negative():
     task(name = "A", priority = 1, stack_size = -8)
     assert_fails(validate, "task `A`: stack_size must not be negative")
+
+def test_the_lowest_accepted_values_pass():
+    # The OS Domain refuses only negative values; the Os Module's Rules hold its kernel's limits.
+    task(name = "A", priority = 0, stack_size = 0)
+    os(tick_us = 1)
+    validate()
