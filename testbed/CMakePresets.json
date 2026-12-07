@@ -43,6 +43,9 @@
       "configurePreset": "mps2-an386",
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4
       }
     },
     {
