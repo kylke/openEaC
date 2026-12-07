@@ -70,10 +70,12 @@ static void CanSimTest_CheckValid(const CanSimTest_ValidType* v)
     }
     else
     {
-        length = CanSim_FrameRecord(v->can_id, v->extended, v->data, v->data_length, out);
+        out[v->record_length] = 0xA5u; /* the byte after the record stays as it is */
+        length                = CanSim_FrameRecord(v->can_id, v->extended, v->data, v->data_length, out);
         CanSim_SetRecordTime(out, v->time_us);
         MODULE_TEST_CHECK(length == v->record_length);
         MODULE_TEST_CHECK(CanSimTest_Equal(out, v->record, v->record_length));
+        MODULE_TEST_CHECK(out[v->record_length] == 0xA5u);
         MODULE_TEST_CHECK(kind == CANSIM_RX_FRAME);
         MODULE_TEST_CHECK(frame.can_id == v->can_id);
         MODULE_TEST_CHECK(frame.extended == v->extended);
