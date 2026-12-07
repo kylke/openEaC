@@ -42,3 +42,9 @@ def test_halt_is_not_also_an_error_hook():
     error_hook(function = "App_OnError")  # line 42
     assert_fails(validate, "error_hook `App_OnError` is also development(halt) (at ")
     assert_fails(validate, "test_development.star:42:")
+
+def test_a_halt_and_hooks_of_other_names_pass():
+    development(halt = "App_Halt")
+    error_hook(function = "App_OnError")
+    error_hook(function = "App_OnRuntimeError", reports = ["runtime"])
+    validate()

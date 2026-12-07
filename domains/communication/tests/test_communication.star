@@ -10,13 +10,13 @@ def _status(signals = None):
         signal(name = "DoorAngle", start_bit = 16, bits = 12, byte_order = "big", receivers = ["Bcm"]),
     ])
 
-def _command(signals = None):
-    return frame(name = "BcmCommand", bus = "Body", id = 0x200, sender = "Bcm", length = 2, send = "on_change", signals = signals or [
+def _command(signals = None, on_bus = "Body"):
+    return frame(name = "BcmCommand", bus = on_bus, id = 0x200, sender = "Bcm", length = 2, send = "on_change", signals = signals or [
         signal(name = "Lock", start_bit = 0, bits = 2, receivers = ["Door"]),
     ])
 
-def _network(frames = None):
-    return network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = frames or [_status(), _command()])
+def _network(frames = None, buses = ["Body"]):
+    return network(language = 1, contributor = "oem", buses = [bus(name = b) for b in buses], ecus = ["Door", "Bcm"], frames = frames or [_status(), _command()])
 
 def _application(ecu = "Door", buses = {"Body": "CAN0"}, net = None):
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
@@ -282,6 +282,18 @@ def test_buses_map_to_target_controllers():
 def test_every_bus_the_ecu_uses_is_connected():
     _application(buses = {})
     assert_fails(validate, "implements: `Door` sends frame `DoorStatus` on bus `Body`, which is not in buses")
+
+def test_a_target_without_can_controllers_says_so():
+    implements(network = _network(), ecu = "Door", buses = {"Body": "CAN0"})
+    assert_fails(validate, "implements: bus `Body`: `CAN0` is not a CAN controller of the Target (it has none)")
+
+def test_two_buses_are_not_on_one_controller():
+    _application(buses = {"Body": "CAN0", "Chassis": "CAN0"}, net = _network(buses = ["Body", "Chassis"]))
+    assert_fails(validate, "implements: buses `Body` and `Chassis` are both on CAN controller `CAN0`")
+
+def test_every_bus_the_ecu_receives_on_is_connected():
+    _application(buses = {"Body": "CAN0"}, net = _network([_status(), _command(on_bus = "Chassis")], buses = ["Body", "Chassis"]))
+    assert_fails(validate, "implements: `Door` receives frame `BcmCommand` on bus `Chassis`, which is not in buses")
 
 def test_receive_needs_a_received_signal():
     _application()

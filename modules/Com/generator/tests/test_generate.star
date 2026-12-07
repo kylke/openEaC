@@ -223,3 +223,14 @@ def test_error_detection_and_version_info_follow_the_project_policy():
     assert_eq(_switches(), (True, False))  # development()'s defaults
     development(error_detection = False, version_info_apis = True)
     assert_eq(_switches(), (False, True))
+
+def test_a_count_that_does_not_fit_points_at_the_implements_line():
+    a_target()
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    slow = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [
+        frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 655360),
+        frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10, signals = [signal(name = "Lock", start_bit = 0, bits = 2, receivers = ["Door"])]),
+    ])
+    implements(network = slow, ecu = "Door", buses = {"Body": "CAN0"})  # line 234
+    assert_fails(lambda: generate("Com"), "pdu `Status`: period_ms (655360 ms) is more than 65535 main function periods")
+    assert_fails(lambda: generate("Com"), "test_generate.star:234:")

@@ -15,6 +15,8 @@
 #   eac_add_application() with MODULE_TEST, STANDS_IN_FOR and CAN_DRIVER, for the
 #                         Module Tests (eac_add_module_tests() below)
 
+include("${CMAKE_CURRENT_LIST_DIR}/module_toml.cmake")
+
 set(EAC_MODULES_DIR "${CMAKE_CURRENT_LIST_DIR}")
 set(EAC_DOMAINS_DIR "${CMAKE_CURRENT_LIST_DIR}/../domains")
 cmake_path(NORMAL_PATH EAC_DOMAINS_DIR)
@@ -76,18 +78,10 @@ function(eac_module name)
     cmake_parse_arguments(ARG "" "" "SOURCES;INCLUDES;LINK" ${ARGN})
     set(dir "${EAC_MODULES_DIR}/${name}")
 
-    # module.toml: `depends = ["A", "B"]` and `uses = [...]`, each on one line (CMake
-    # has no TOML parser; the Config Generator reads the same file with one).
-    foreach(key IN ITEMS depends uses)
-        file(STRINGS "${dir}/module.toml" line REGEX "^[ \t]*${key}[ \t]*=")
-        if(line AND NOT line MATCHES "^${key}[ \t]*=[^]]*\\]")
-            message(FATAL_ERROR "${dir}/module.toml: write `${key} = [...]` on one line, "
-                "at the start of the line: CMake reads only that form (got: ${line})")
-        endif()
-        # "Name" or 'Name' (a TOML literal string, which the Config Generator reads too)
-        string(REGEX MATCHALL "[\"'][A-Za-z0-9_]+[\"']" ${key} "${line}")
-        string(REGEX REPLACE "[\"']" "" ${key} "${${key}}")
-    endforeach()
+    # module.toml: `depends = ["A", "B"]` and `uses = [...]`, each on one line
+    # (module_toml.cmake).
+    eac_module_toml_list(depends "${dir}/module.toml" depends)
+    eac_module_toml_list(uses "${dir}/module.toml" uses)
 
     set(sources "")
     foreach(pattern IN LISTS ARG_SOURCES)

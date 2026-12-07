@@ -50,7 +50,7 @@ cd openEaC/testbed
 cmake --workflow --preset host-mps2-an386     # also host-module-tests, host-blackbox
 ```
 
-A missing build tool stops the configure. A missing test tool skips the tests that need it (ctest lists them as skipped, with the reason), and the configure warns for each version that differs from the container's; `c-formatted` is skipped with another clang-format version, which formats differently (`tools/check-format` refuses it too). The build goes to `build/host-mps2-an386` (the Config Generator to `build/host-generator`), apart from the container's, and its `<app>-run` scripts run directly on the host.
+A missing build tool stops the configure. A missing test tool skips the tests that need it (ctest lists them as skipped, with the reason), and the configure warns for each version that differs from the container's; `c-formatted` is skipped with another clang-format version, which formats differently (`tools/check-format` refuses it too). The build goes to `testbed/build/host-mps2-an386` (the Config Generator to `build/host-generator`, at the repository's root), apart from the container's, and its `<app>-run` scripts run directly on the host.
 
 ## Layout
 
