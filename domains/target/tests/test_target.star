@@ -37,6 +37,12 @@ def test_controller_names_are_c_identifiers():
     can_controller(name = "CAN 0", id = 0, transmit_object = 0, receive_object = 1)
     assert_fails(validate, "can_controller `CAN 0`: the name must be a C identifier")
 
+def test_controller_names_are_unique():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)  # line 41
+    can_controller(name = "CAN0", id = 1, transmit_object = 2, receive_object = 3)
+    assert_fails(validate, "can_controller `CAN0` already declared (at ")
+    assert_fails(validate, "test_target.star:41:")  # the first declaration, named by "(at"
+
 def test_controller_interrupts_go_together():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0")
     assert_fails(validate, "can_controller `CAN0`: rx_irq, tx_irq and isr_priority go together")
