@@ -60,15 +60,9 @@ def test_extend_names_known_objects():
     assert_fails(lambda: extend(_network(), contributor = "x", new_frames = ["Extra"]), "extend: new_frames must be frame(...) values")
     assert_fails(lambda: extend(_network(), contributor = "x", ecus = ["Door"], receivers = {"Lock": 500}), "extend: receivers of `Lock` must map each ECU to receiver(...)")
 
-def test_a_name_starts_with_a_letter_or_an_underscore():
-    assert_fails(lambda: bus(name = "0Body"), "bus `0Body`: the name must be a C identifier")
-    assert_fails(lambda: bus(name = ""), "bus ``: the name must be a C identifier")
+# A name starting with a digit or empty: test_network_names.star; a bus or an ECU
+# declared twice in network() and extend()'s unknown language: test_network_refusals.star.
 
-def test_buses_and_ecus_are_declared_once():
-    assert_fails(lambda: network(language = 1, contributor = "oem", buses = [bus(name = "Body"), bus(name = "Body")], ecus = [], frames = []), "bus `Body` already declared")
-    assert_fails(lambda: network(language = 1, contributor = "oem", buses = [], ecus = ["Door", "Door"], frames = []), "ecu `Door` already declared")
+def test_extend_checks_its_new_ecus_and_its_receivers():
     assert_fails(lambda: extend(_network(), contributor = "x", new_ecus = ["Door"]), "ecu `Door` already declared")
-
-def test_extend_checks_its_receivers_and_its_base():
     assert_fails(lambda: extend(_network(), contributor = "x", ecus = ["Door"], receivers = {"Lock": {"Gateway": receiver(timeout_ms = 10)}}), "signal `Lock`: unknown receiver `Gateway`")
-    assert_fails(lambda: extend({"contributors": ["oem"], "language": 2}, contributor = "x"), "extend: unknown language 2 (this network.star knows 1)")
