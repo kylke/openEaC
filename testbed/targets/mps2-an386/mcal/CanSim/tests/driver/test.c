@@ -7,7 +7,8 @@
  * mcal/README.md (8 records waiting, CAN_BUSY when they all are; the hello of
  * Can_Init takes one), confirmations in the order written, and that stopping the
  * controller drops the frames waiting, unconfirmed, while the one on its way out
- * finishes, unconfirmed too (spec/bus-channel.md, section 7).
+ * finishes, unconfirmed too (spec/bus-channel.md, section 7): their places are
+ * free again.
  */
 #include "Can.h"
 #include "CanIf_Cbk.h"
@@ -147,6 +148,21 @@ static void CanSimTest_CheckStop(void)
     CanSimTest_CheckConfirmed(400u, CANSIMTEST_DEPTH);
 }
 
+/* Dropped, not sent unconfirmed: once started again, only the frame that was on
+ * its way out still takes a place in the queue. */
+static void CanSimTest_CheckStopFreesTheQueue(void)
+{
+    ModuleTest_Log("stopping frees the places of the frames not sent");
+    MODULE_TEST_CHECK(CanSimTest_Write(CAN_SIM_HTH, 500u, 8u) == E_OK);
+    MODULE_TEST_CHECK(CanSimTest_Write(CAN_SIM_HTH, 501u, 8u) == E_OK);
+    MODULE_TEST_CHECK(CanSimTest_Write(CAN_SIM_HTH, 502u, 8u) == E_OK);
+    Can_CAN0_TxInterrupt(); /* 500 is on its way out */
+    MODULE_TEST_CHECK(Can_SetControllerMode(CAN_SIM_CONTROLLER, CAN_CS_STOPPED) == E_OK);
+    MODULE_TEST_CHECK(Can_SetControllerMode(CAN_SIM_CONTROLLER, CAN_CS_STARTED) == E_OK);
+    MODULE_TEST_CHECK(CanSimTest_Fill(600u) == (CANSIMTEST_DEPTH - 1u));
+    CanSimTest_CheckConfirmed(600u, CANSIMTEST_DEPTH - 1u); /* 500 goes out first, unconfirmed */
+}
+
 int main(void)
 {
     CanSimTest_CheckUninit();
@@ -155,5 +171,6 @@ int main(void)
     CanSimTest_CheckStates();
     CanSimTest_CheckQueue();
     CanSimTest_CheckStop();
+    CanSimTest_CheckStopFreesTheQueue();
     ModuleTest_Finish();
 }
