@@ -34,6 +34,7 @@ Learned from `Det.c`; Upstream ships no example Config. The Module Generator enc
 - Tables are declared only when not empty: `Det.c` uses them under `DET_SIZE_OF_..._TABLE > 0U`.
 - `DET_SIZE_OF_NON_BSW_MODULE_CFG 0U` turns the reporter filter off, so `Det_ConfigType` is never read; `Det_Init` still needs a non-NULL pointer.
 - Hook and halt names starting with `Det_` are refused (`Det/no-det-names`): a hook named like Det's API would call Det from within Det.
+- The `halt` function cannot also be an `error_hook` (`development/halt-not-a-hook`, a Rule of the `development` Domain): `Det_Externals.h` would declare it twice, as `void f(void)` and as a hook.
 
 ## Module Tests
 
