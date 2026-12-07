@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Communication Domain: network.star refuses a field of the wrong type with its
-# own message, and a bus or an ECU declared twice.
+# own message, a bus or an ECU declared twice, and what extend() refuses before
+# it adds anything.
 
-load("../network.star", "bus", "frame", "linear", "network", "receiver", "signal", "values")
+load("../network.star", "bus", "extend", "frame", "linear", "network", "receiver", "signal", "values")
 
 def _cmd(**fields):
     lock = signal(name = "Lock", start_bit = 0, bits = 2, receivers = ["Door"])
@@ -32,3 +33,9 @@ def test_a_bus_or_an_ecu_declared_twice_is_refused():
         lambda: network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm", "Door"], frames = [_cmd()]),
         "ecu `Door` already declared",
     )
+
+def test_extend_refuses_an_unknown_language_a_bad_contributor_and_a_bad_new_ecu():
+    body = network(language = 1, contributor = "oem", buses = [bus(name = "Body")], ecus = ["Door", "Bcm"], frames = [_cmd()])
+    assert_fails(lambda: extend({"language": 2, "contributors": ["oem"]}, contributor = "x"), "extend: unknown language 2 (this network.star knows 1)")
+    assert_fails(lambda: extend(body, contributor = ""), "contributor must be a non-empty name, got \"\"")
+    assert_fails(lambda: extend(body, contributor = "seat-supplier", new_ecus = ["1Seat"]), "ecu `1Seat`: the name must be a C identifier")
