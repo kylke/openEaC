@@ -1287,7 +1287,7 @@ generator(reads = ["thing"], generate = _generate)
         let dir = TempDir::new();
         dir.write(
             "domains/d/domain.star",
-            "def check(name, expected):\n    if is_c_identifier(name) != expected:\n        fail(\"is_c_identifier(%r) is not %s\" % (name, expected))\n",
+            "def check(name):\n    if not is_c_identifier(name):\n        fail(\"refused\")\n",
         );
         let engine = Engine::new(&dir.path().join("domains"), vec![]).expect("engine");
         let cases = [
@@ -1301,13 +1301,14 @@ generator(reads = ["thing"], generate = _generate)
             ("door 1", false),
             ("door.1", false),
             ("d\u{e9}verrouill\u{e9}", false),
+            ("\u{c9}cran", false),
+            ("door\u{661}", false),
         ];
-        let calls: String = cases
-            .iter()
-            .map(|(name, expected)| format!("check({name:?}, {})\n", if *expected { "True" } else { "False" }))
-            .collect();
-        let config = dir.write("config.star", &calls);
-        engine.run_file(&config, Role::Config).expect("every case gives the expected result");
+        for (name, expected) in cases {
+            let config = dir.write("config.star", &format!("check({name:?})\n"));
+            let taken = engine.run_file(&config, Role::Config).is_ok();
+            assert_eq!(taken, expected, "is_c_identifier({name:?})");
+        }
     }
 
     #[test]
