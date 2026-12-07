@@ -36,8 +36,9 @@ struct Args {
     positional: Vec<PathBuf>,
 }
 
-fn parse_args() -> Result<Args> {
-    let mut args = std::env::args().skip(1);
+/// `args`: the command line without the program's name.
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args> {
+    let mut args = args.into_iter();
     let mut parsed = Args { command: args.next().unwrap_or_default(), ..Args::default() };
     while let Some(arg) = args.next() {
         let mut value = || args.next().map(PathBuf::from).ok_or_else(|| anyhow::anyhow!("{arg} needs a value"));
@@ -94,6 +95,14 @@ fn generate(args: &Args) -> Result<ExitCode> {
 }
 
 fn test(args: &Args) -> Result<ExitCode> {
+    // The options of generate only: refused, not silently ignored.
+    for (given, option) in
+        [(args.target.is_some(), "--target"), (args.module_test, "--module-test"), (args.check, "--check")]
+    {
+        if given {
+            bail!("{option} is an option of generate, not of test\n{USAGE}");
+        }
+    }
     if args.positional.is_empty() {
         bail!("{USAGE}");
     }
@@ -133,17 +142,23 @@ fn rules(args: &Args) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn main() -> ExitCode {
-    let run = || -> Result<ExitCode> {
-        let args = parse_args()?;
-        match args.command.as_str() {
-            "generate" => generate(&args),
-            "test" => test(&args),
-            "rules" => rules(&args),
-            _ => bail!("{USAGE}"),
+/// `args`: the command line without the program's name.
+fn run(args: impl IntoIterator<Item = String>) -> Result<ExitCode> {
+    let args = parse_args(args)?;
+    match args.command.as_str() {
+        "--help" | "-h" => {
+            println!("{USAGE}");
+            Ok(ExitCode::SUCCESS)
         }
-    };
-    run().unwrap_or_else(|e| {
+        "generate" => generate(&args),
+        "test" => test(&args),
+        "rules" => rules(&args),
+        _ => bail!("{USAGE}"),
+    }
+}
+
+fn main() -> ExitCode {
+    run(std::env::args().skip(1)).unwrap_or_else(|e| {
         eprintln!("eac-config: error: {e:#}");
         ExitCode::FAILURE
     })
@@ -228,6 +243,36 @@ rule(name = "named", reads = ["thing"], check = _named)
                 .ends_with("Rules no test makes fail (assert_fails with a part of their error): things/n-not-negative"),
             "{message}"
         );
+    }
+
+    fn run_with(words: &[&str]) -> Result<ExitCode> {
+        run(words.iter().map(|w| w.to_string()))
+    }
+
+    /// Issue #60: asking for help is not an error.
+    #[test]
+    fn help_prints_the_usage_and_succeeds() {
+        for flag in ["--help", "-h"] {
+            assert_eq!(run_with(&[flag]).expect("help"), ExitCode::SUCCESS, "{flag}");
+        }
+        assert!(error_of(run_with(&["frobnicate"])).contains("usage:"), "an unknown command stays an error");
+    }
+
+    /// Issue #60: `test` refuses the options of `generate` instead of ignoring them.
+    #[test]
+    fn test_refuses_the_options_of_generate() {
+        let dir = TempDir::new();
+        world(&dir);
+        let domains = dir.path().join("domains").display().to_string();
+        let file = dir.path().join("tests/negative.star").display().to_string();
+        for option in [&["--target", "t.star"][..], &["--module-test"], &["--check"]] {
+            let mut words = vec!["test", "--domains", &domains];
+            words.extend_from_slice(option);
+            words.push(&file);
+            let message = error_of(run_with(&words));
+            assert!(message.contains(option[0]) && message.contains("generate"), "{option:?}: {message}");
+        }
+        assert_eq!(run_with(&["test", "--domains", &domains, &file]).expect("passes"), ExitCode::SUCCESS);
     }
 
     #[test]
