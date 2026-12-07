@@ -2,8 +2,9 @@
 /*
  * os-full Module Test: basic OS behaviour on one core.
  *
- *   1. TaskWaiter (extended, prio 1, autostart) activates TaskHigh (prio 3),
- *      which must preempt it immediately.
+ *   1. TaskWaiter (extended, prio 1, autostart) checks the CPU against the MCU
+ *      Layer's CPUID (OSCheckCPUInformation: a wrong one would hang it), then
+ *      activates TaskHigh (prio 3), which must preempt it immediately.
  *   2. TaskWaiter starts AlarmPeriodic (10 ms cycle) and waits for EvWake.
  *   3. TaskPeriodic (prio 2) runs on each alarm expiry; on the 5th run it cancels
  *      the alarm and sets EvWake.
@@ -16,6 +17,7 @@
  * ShutdownHook, which is the only way the run ends.
  */
 #include "Os.h"
+#include "Os_Extend.h"
 #include "ModuleTest.h"
 
 #define OS_FULL_ALARM_PERIOD_TICKS 10U
@@ -91,6 +93,11 @@ TASK(TaskWaiter)
     ModuleTest_Log("TaskWaiter: running");
     MODULE_TEST_CHECK(OsFull_Step == 0U);
     OsFull_Step = 1U;
+
+    /* Returns only when the CPU is the one the MCU Layer names (Os_Mcu_Config.h):
+     * otherwise it loops forever, and the Module Test times out. */
+    OSCheckCPUInformation();
+    ModuleTest_Log("TaskWaiter: CPU checked");
 
     /* Higher-priority task: must run to completion before ActivateTask returns. */
     MODULE_TEST_CHECK(ActivateTask(TaskHigh) == E_OK);
