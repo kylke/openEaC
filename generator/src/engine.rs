@@ -1283,6 +1283,34 @@ generator(reads = ["thing"], generate = _generate)
     }
 
     #[test]
+    fn is_c_identifier_takes_letters_digits_and_underscores_not_starting_with_a_digit() {
+        let dir = TempDir::new();
+        dir.write(
+            "domains/d/domain.star",
+            "def check(name, expected):\n    if is_c_identifier(name) != expected:\n        fail(\"is_c_identifier(%r) is not %s\" % (name, expected))\n",
+        );
+        let engine = Engine::new(&dir.path().join("domains"), vec![]).expect("engine");
+        let cases = [
+            ("Door", true),
+            ("_", true),
+            ("_door_1", true),
+            ("CAN0", true),
+            ("", false),
+            ("0door", false),
+            ("door-1", false),
+            ("door 1", false),
+            ("door.1", false),
+            ("d\u{e9}verrouill\u{e9}", false),
+        ];
+        let calls: String = cases
+            .iter()
+            .map(|(name, expected)| format!("check({name:?}, {})\n", if *expected { "True" } else { "False" }))
+            .collect();
+        let config = dir.write("config.star", &calls);
+        engine.run_file(&config, Role::Config).expect("every case gives the expected result");
+    }
+
+    #[test]
     fn a_config_source_load_cycle_is_an_error() {
         let dir = TempDir::new();
         dir.write("domains/d/domain.star", "");
