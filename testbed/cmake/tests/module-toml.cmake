@@ -72,5 +72,9 @@ expect([=[depends = [] # once 'Det']=] depends "")
 
 expect_refused([=[  depends = ["Common"]]=] depends)
 expect_refused("depends = [\n    \"Common\",\n]\n" depends)
+# A name CMake cannot take is refused, not dropped from the list.
+expect_refused([=[depends = ["Det", "Mem-If"]]=] depends)
+expect_refused([=[uses = ['Com', "Can If"]]=] uses)
+expect_refused([=[depends = ["Det", ""]]=] depends)
 
 message(STATUS "eac_module_toml_list: ok")
