@@ -65,6 +65,10 @@ expect([=[depends=["Common","Det"]]=] depends "Common;Det")
 expect([=[depends = []]=] depends "")
 expect([=[name = "Crc"]=] depends "")
 expect([=[depends_on = ["Det"]]=] depends "")
+# A trailing comment names no Module (TOML ignores it, so does the Config Generator).
+expect([=[uses = ["Com"] # was "CanIf"]=] uses "Com")
+expect([=[uses = ["Com"] # was ["CanIf"]]=] uses "Com")
+expect([=[depends = [] # once 'Det']=] depends "")
 
 expect_refused([=[  depends = ["Common"]]=] depends)
 expect_refused("depends = [\n    \"Common\",\n]\n" depends)
