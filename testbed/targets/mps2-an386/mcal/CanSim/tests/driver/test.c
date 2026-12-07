@@ -147,6 +147,21 @@ static void CanSimTest_CheckStop(void)
     CanSimTest_CheckConfirmed(400u, CANSIMTEST_DEPTH);
 }
 
+/* Started again at once, before the frame on its way out has finished: it alone
+ * still takes a place in the queue; the frames that waited behind it are gone. */
+static void CanSimTest_CheckStopKeepsOnlyTheFrameOnItsWay(void)
+{
+    ModuleTest_Log("stopping keeps only the frame on its way out");
+    MODULE_TEST_CHECK(CanSimTest_Write(CAN_SIM_HTH, 500u, 8u) == E_OK);
+    MODULE_TEST_CHECK(CanSimTest_Write(CAN_SIM_HTH, 501u, 8u) == E_OK);
+    MODULE_TEST_CHECK(CanSimTest_Write(CAN_SIM_HTH, 502u, 8u) == E_OK);
+    Can_CAN0_TxInterrupt(); /* 500 is on its way out */
+    MODULE_TEST_CHECK(Can_SetControllerMode(CAN_SIM_CONTROLLER, CAN_CS_STOPPED) == E_OK);
+    MODULE_TEST_CHECK(Can_SetControllerMode(CAN_SIM_CONTROLLER, CAN_CS_STARTED) == E_OK);
+    MODULE_TEST_CHECK(CanSimTest_Fill(600u) == (CANSIMTEST_DEPTH - 1u));
+    CanSimTest_CheckConfirmed(600u, CANSIMTEST_DEPTH - 1u); /* 500 finishes, unconfirmed */
+}
+
 int main(void)
 {
     CanSimTest_CheckUninit();
@@ -155,5 +170,6 @@ int main(void)
     CanSimTest_CheckStates();
     CanSimTest_CheckQueue();
     CanSimTest_CheckStop();
+    CanSimTest_CheckStopKeepsOnlyTheFrameOnItsWay();
     ModuleTest_Finish();
 }
