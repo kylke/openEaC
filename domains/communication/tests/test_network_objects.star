@@ -2,7 +2,7 @@
 # Communication Domain: the checks network.star makes on each object it builds
 # (signal, pdu, frame, bus, conversions, network, extend), each with its message.
 
-load("../network.star", "bus", "extend", "frame", "linear", "network", "pdu", "refine", "signal", "values")
+load("../network.star", "bus", "extend", "frame", "linear", "network", "pdu", "receiver", "refine", "signal", "values")
 
 def _network():
     lock = signal(name = "Lock", start_bit = 0, bits = 2, receivers = ["Door"])
@@ -59,3 +59,10 @@ def test_extend_names_known_objects():
     assert_fails(lambda: extend(_network(), contributor = "x", new_buses = ["Chassis"]), "extend: new_buses must be bus(...) values")
     assert_fails(lambda: extend(_network(), contributor = "x", new_frames = ["Extra"]), "extend: new_frames must be frame(...) values")
     assert_fails(lambda: extend(_network(), contributor = "x", ecus = ["Door"], receivers = {"Lock": 500}), "extend: receivers of `Lock` must map each ECU to receiver(...)")
+
+# A name starting with a digit or empty: test_network_names.star; a bus or an ECU
+# declared twice in network() and extend()'s unknown language: test_network_refusals.star.
+
+def test_extend_checks_its_new_ecus_and_its_receivers():
+    assert_fails(lambda: extend(_network(), contributor = "x", new_ecus = ["Door"]), "ecu `Door` already declared")
+    assert_fails(lambda: extend(_network(), contributor = "x", ecus = ["Door"], receivers = {"Lock": {"Gateway": receiver(timeout_ms = 10)}}), "signal `Lock`: unknown receiver `Gateway`")
