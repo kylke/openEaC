@@ -74,3 +74,29 @@ def test_error_detection_and_version_info_follow_the_project_policy():
     assert_eq(_switches(), (True, False))  # development()'s defaults
     development(error_detection = False, version_info_apis = True)
     assert_eq(_switches(), (False, True))
+
+def test_a_controller_with_received_frames_only_has_no_tx_pdus():
+    rx_only = network(
+        language = 1,
+        contributor = "oem",
+        buses = [bus(name = "Body"), bus(name = "Chassis")],
+        ecus = ["Door", "Bcm"],
+        frames = [
+            frame(name = "Status", bus = "Body", id = 0x120, sender = "Door", period_ms = 10),
+            frame(name = "Cmd", bus = "Body", id = 0x200, sender = "Bcm", period_ms = 10, signals = [
+                signal(name = "CmdValue", start_bit = 0, bits = 8, receivers = ["Door"]),
+            ]),
+            frame(name = "Brake", bus = "Chassis", id = 0x300, sender = "Bcm", period_ms = 10, signals = [
+                signal(name = "BrakeOn", start_bit = 0, bits = 1, receivers = ["Door"]),
+            ]),
+        ],
+    )
+    a_target()
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
+    can_controller(name = "CAN3", id = 3, transmit_object = 4, receive_object = 6)
+    implements(network = rx_only, ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN3"})
+    ctx = _context()
+    assert_eq([(c["name"], c["tx_min"], c["tx_end"], c["rx_min"], c["rx_end"]) for c in ctx["controllers"]], [
+        ("CAN0", 0, 1, 0, 1),
+        ("CAN3", 0, 0, 1, 2),
+    ])
