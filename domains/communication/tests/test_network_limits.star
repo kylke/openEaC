@@ -18,11 +18,7 @@ def test_the_smallest_bitrate_timeout_and_period_are_accepted():
     _a_network(period_ms = 1)
     assert_fails(lambda: _a_network(period_ms = 0), "pdu `Cmd`: period_ms must be positive, got 0")
 
-def test_both_ends_of_the_11_bit_id_range_are_accepted():
-    _a_network(id = 0)
-    _a_network(id = 0x7FF)
-    assert_fails(lambda: _a_network(id = -1), "is not an 11-bit CAN id")
-    assert_fails(lambda: _a_network(id = 0x800), "frame `Cmd`: id 0x800 is not an 11-bit CAN id")
+# Both ends of the 11-bit id range: test_network_values.star.
 
 def test_init_may_take_each_end_of_its_range():
     signal(name = "S", start_bit = 0, bits = 8, signed = True, init = 127)
