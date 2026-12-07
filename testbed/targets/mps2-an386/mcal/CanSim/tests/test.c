@@ -40,6 +40,16 @@ static CanSim_RxKindType
     return kind;
 }
 
+/* Fills the output buffer before an encoder writes to it, so that a byte the
+ * encoder does not write cannot pass for one it wrote. */
+static void CanSimTest_Fill(uint8* out)
+{
+    for (uint8 i = 0u; i < CANSIMTEST_WIRE_MAX; i++)
+    {
+        out[i] = 0xA5u;
+    }
+}
+
 static void CanSimTest_CheckValid(const CanSimTest_ValidType* v)
 {
     uint8              out[CANSIMTEST_WIRE_MAX];
@@ -60,8 +70,10 @@ static void CanSimTest_CheckValid(const CanSimTest_ValidType* v)
     if (v->kind == CANSIMTEST_HELLO)
     {
         MODULE_TEST_CHECK(v->version == CANSIM_PROTOCOL_VERSION);
+        CanSimTest_Fill(out);
         MODULE_TEST_CHECK(CanSim_HelloRecord(v->controller, out) == v->record_length);
         MODULE_TEST_CHECK(CanSimTest_Equal(out, v->record, v->record_length));
+        MODULE_TEST_CHECK(out[v->record_length] == 0xA5u);
         MODULE_TEST_CHECK(kind == CANSIM_RX_NONE); /* the ECU side ignores a hello */
     }
     else if (v->kind == CANSIMTEST_HELLO_REQUEST)
@@ -70,8 +82,8 @@ static void CanSimTest_CheckValid(const CanSimTest_ValidType* v)
     }
     else
     {
-        out[v->record_length] = 0xA5u; /* the byte after the record stays as it is */
-        length                = CanSim_FrameRecord(v->can_id, v->extended, v->data, v->data_length, out);
+        CanSimTest_Fill(out); /* the byte after the record stays as it is */
+        length = CanSim_FrameRecord(v->can_id, v->extended, v->data, v->data_length, out);
         CanSim_SetRecordTime(out, v->time_us);
         MODULE_TEST_CHECK(length == v->record_length);
         MODULE_TEST_CHECK(CanSimTest_Equal(out, v->record, v->record_length));
