@@ -37,6 +37,7 @@ Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_OS`, chapter 10: how each configuration c
 | `OsOS/OsStackMonitoring` | not supported yet | off |
 | `OsOS/OsNumberOfCores`, `OsSpinlock` | not supported yet | one core |
 | `OsOS/OsScalabilityClass` | derived | SC1 |
+| FPU context (implementation-specific) | declared | `target(fpu)`, default off: on, the Cortex-M Port enables the FPU (CPACR) and its lazy context stacking at startup (`OS_CFG_ASM_FPU_ENABLE`), for a Target whose C code uses floating-point instructions |
 | `OsScheduleTable` | not supported yet | |
 | `OsApplication`, `OsTimingProtection`, `OsPeripheralArea`, memory protection | not supported yet | scalability classes 2 to 4 |
 | `OsIoc` | not supported yet | `Ioc.h` is empty Integration Glue |
