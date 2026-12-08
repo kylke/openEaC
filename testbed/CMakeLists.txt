@@ -71,6 +71,11 @@ set_tests_properties(cmake-tool-versions PROPERTIES LABELS "tools")
 add_test(NAME network-deliveries-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
 set_tests_properties(network-deliveries-up-to-date PROPERTIES LABELS "networks")
+# tools/check-deliveries refuses an edited Delivery, a file it does not list and a
+# load() of one (tools/tests/check-deliveries-test, on a repository of its own).
+add_test(NAME check-deliveries-tests
+    COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/tests/check-deliveries-test")
+set_tests_properties(check-deliveries-tests PROPERTIES LABELS "networks")
 
 # Project C files are formatted by clang-format, at the Containerfile's exact
 # CLANG_FORMAT_VERSION (tools/check-format refuses another). A Host Run with
