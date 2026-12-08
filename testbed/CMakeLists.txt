@@ -63,6 +63,10 @@ set_tests_properties(cmake-shell-quoting PROPERTIES LABELS "tools")
 add_test(NAME cmake-module-toml COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/cmake/tests/module-toml.cmake")
 set_tests_properties(cmake-module-toml PROPERTIES LABELS "tools")
 
+# A Host Run compares each tool's version with the Containerfile's ARGs as cmake/Tools.cmake says.
+add_test(NAME cmake-tool-versions COMMAND "${CMAKE_COMMAND}" -P "${PROJECT_SOURCE_DIR}/cmake/tests/tools.cmake")
+set_tests_properties(cmake-tool-versions PROPERTIES LABELS "tools")
+
 # OEM Deliveries are used as delivered (adr/0009).
 add_test(NAME network-deliveries-up-to-date
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-deliveries")
