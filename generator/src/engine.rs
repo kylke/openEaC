@@ -446,7 +446,7 @@ fn test_natives(builder: &mut GlobalsBuilder) {
         match result {
             Ok(_) => bail!("expected a failure containing {message:?}, but it succeeded"),
             Err(e) => {
-                let text = reported.unwrap_or_else(|| e.to_string());
+                let text = reported.unwrap_or_else(|| error_text(&e));
                 if !text.contains(&message) {
                     bail!("expected a failure containing {message:?}, got:\n{text}");
                 }
@@ -1034,6 +1034,25 @@ impl Engine {
     }
 }
 
+/// What `assert_fails` matches in an error no Rule reported: the traceback's
+/// locations and the error itself, not the source lines Starlark quotes (they
+/// hold the asserted message whenever `assert_fails` is written on one line).
+fn error_text(e: &starlark::Error) -> String {
+    let mut text = String::new();
+    let mut caller = "<module>";
+    for frame in &e.call_stack().frames {
+        if let Some(location) = &frame.location {
+            text.push_str(&format!("* {}, in {caller}\n", location.resolve().begin_file_line()));
+        }
+        caller = &frame.name;
+    }
+    if let Some(span) = e.span() {
+        text.push_str(&format!("{}\n", span.resolve()));
+    }
+    text.push_str(&e.kind().to_string());
+    text
+}
+
 /// `generate()` returns {file name: (template, context)}.
 fn parse_files(module: &str, value: serde_json::Value) -> Result<BTreeMap<String, FileRequest>> {
     let serde_json::Value::Object(map) = value else {
@@ -1309,6 +1328,19 @@ generator(reads = ["thing"], generate = _generate)
             let taken = engine.run_file(&config, Role::Config).is_ok();
             assert_eq!(taken, expected, "is_c_identifier({name:?})");
         }
+    }
+
+    #[test]
+    fn assert_fails_matches_the_error_not_the_source_line_that_raised_it() {
+        let dir = TempDir::new();
+        dir.write("domains/d/domain.star", "");
+        let engine = Engine::new(&dir.path().join("domains"), vec![]).expect("engine");
+        let run = |body: &str| engine.run_test_file(&dir.write("t.star", &format!("def test_it():\n    {body}\n")));
+        run("assert_fails(lambda: fail(\"boom\"), \"boom\")").expect("the message of the error");
+        run("assert_fails(lambda: fail(\"boom\"), \"t.star:2, in \")").expect("a location of the traceback");
+        // "bang" is only in the quoted source line, not in the error.
+        let message = error_of(run("assert_fails(lambda: fail(\"boom\"), \"bang\")"));
+        assert!(message.contains("expected a failure containing \"bang\""), "{message}");
     }
 
     #[test]
