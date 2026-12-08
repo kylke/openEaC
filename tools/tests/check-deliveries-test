@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Tests of tools/check-deliveries (adr/0009) on a repository of its own.
+
+Each test copies the tool into a temporary repository (it finds the repository
+from its own path), with one delivery, testbed/networks/oem/, and runs it there.
+"""
+
+import hashlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOL = Path(__file__).resolve().parent.parent / "check-deliveries"
+BODY = 'BODY = "body"\n'
+
+
+def sha256(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+class CheckDeliveries(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        (self.root / "tools").mkdir()
+        shutil.copy(TOOL, self.root / "tools" / "check-deliveries")
+        self.oem = self.root / "testbed" / "networks" / "oem"
+        self.write("testbed/networks/oem/body.star", BODY)
+        self.write("testbed/networks/oem/delivery.toml",
+                   f'name = "body network, delivery 1"\n\n[files]\n"body.star" = "{sha256(BODY)}"\n')
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write(self, relative, text):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def run_tool(self, *args):
+        result = subprocess.run([sys.executable, str(self.root / "tools" / "check-deliveries"), *args],
+                                capture_output=True, text=True)
+        return result.returncode, result.stderr
+
+    def assert_refused(self, message):
+        code, err = self.run_tool()
+        self.assertEqual(code, 1, err)
+        self.assertIn(message, err)
+
+    def test_a_delivery_as_delivered_passes(self):
+        self.write("testbed/apps/a/config.star", 'load("../../networks/oem/body.star", "BODY")\n')
+        self.write("testbed/networks/oem/build/out.txt", "a build tree is not part of it\n")
+        self.assertEqual(self.run_tool(), (0, ""))
+
+    def test_an_edited_file_is_refused(self):
+        self.write("testbed/networks/oem/body.star", BODY + "# edited\n")
+        self.assert_refused("testbed/networks/oem/body.star: differs from the delivery (never edit a delivery: extend it)")
+
+    def test_a_missing_file_is_refused(self):
+        (self.oem / "body.star").unlink()
+        self.assert_refused("testbed/networks/oem/body.star: listed in delivery.toml, missing")
+
+    def test_a_file_not_listed_is_refused(self):
+        self.write("testbed/networks/oem/door.star", "DOOR = 1\n")
+        self.assert_refused("testbed/networks/oem/door.star: not part of the delivery")
+
+    def test_a_delivery_needs_a_name(self):
+        self.write("testbed/networks/oem/delivery.toml", f'name = ""\n[files]\n"body.star" = "{sha256(BODY)}"\n')
+        self.assert_refused("testbed/networks/oem/delivery.toml: needs a name")
+
+    def test_loading_a_file_of_a_delivery_it_does_not_list_is_refused(self):
+        for quoted in ['"../../networks/oem/extra.star"', "'../../networks/oem/extra.star'"]:
+            with self.subTest(quoted=quoted):
+                self.write("testbed/apps/a/config.star", f"load({quoted}, \"X\")\n")
+                self.assert_refused("testbed/apps/a/config.star: loads ../../networks/oem/extra.star, "
+                                    "which is not part of the delivery in testbed/networks/oem")
+
+    def test_loads_from_modules_are_checked_but_not_from_build_trees(self):
+        self.write("modules/M/tests/t/config.star", 'load("../../../../testbed/networks/oem/x.star", "X")\n')
+        self.assert_refused("modules/M/tests/t/config.star: loads ../../../../testbed/networks/oem/x.star")
+        (self.root / "modules/M/tests/t/config.star").unlink()
+        self.write("testbed/build/a/config.star", 'load("../../networks/oem/x.star", "X")\n')
+        self.write("testbed/apps/a/generated/config.star", 'load("../../../networks/oem/x.star", "X")\n')
+        self.assertEqual(self.run_tool(), (0, ""))
+
+    def test_record_lists_every_file_with_its_sha256(self):
+        self.write("testbed/networks/oem/delivery.toml", 'name = "body network, delivery 2"\n')
+        self.write("testbed/networks/oem/sub/gateway.star", "GW = 1\n")
+        self.assertEqual(self.run_tool("--record", str(self.oem)), (0, ""))
+        self.assertEqual((self.oem / "delivery.toml").read_text(),
+                         'name = "body network, delivery 2"\n\n[files]\n'
+                         f'"body.star" = "{sha256(BODY)}"\n"sub/gateway.star" = "{sha256("GW = 1\n")}"\n')
+        self.assertEqual(self.run_tool(), (0, ""))
+
+    def test_record_needs_the_name_first(self):
+        (self.oem / "delivery.toml").unlink()
+        code, err = self.run_tool("--record", str(self.oem))
+        self.assertEqual(code, 1)
+        self.assertIn('delivery.toml: write its name = "..." first', err)
+
+
+if __name__ == "__main__":
+    unittest.main()
