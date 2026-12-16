@@ -1,9 +1,9 @@
 [submodule "XMen"]
 	path = XMen
-	url = https://atomgit.com/easyxmen/XMen.git
+	url = https://github.com/EasyXMen/EasyXMen.git
 [submodule "docs"]
 	path = docs
-	url = https://atomgit.com/easyxmen/docs.git
+	url = https://github.com/EasyXMen/docs.git
 [submodule "tools/netsim"]
 	path = tools/netsim
 	url = ../openEaC_netSim.git

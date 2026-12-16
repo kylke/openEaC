@@ -3,7 +3,7 @@
 openEaC builds the software of small CAN ECUs that are not safety relevant, and is made to take
 them from idea to running code fast.
 
-- **AUTOSAR code, modern tools.** The ECU runs the [EasyXMen](https://atomgit.com/easyxmen/XMen)
+- **AUTOSAR code, modern tools.** The ECU runs the [EasyXMen](https://github.com/EasyXMen/EasyXMen)
   AUTOSAR OS and BSW. Their static code is taken unchanged from EasyXMen; openEaC writes the
   generated part, the Config of each Module. No AUTOSAR authoring tool is involved: a Config
   Generator (Rust) reads text files, CMake builds, and the tests run on an emulated board (QEMU) on
