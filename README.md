@@ -21,7 +21,7 @@ them from idea to running code fast.
 
 ## Quick start
 
-Needs `git` and rootless `podman`. Everything else runs in a container. The Black-box Tests need the Network Simulator, the `tools/netsim` submodule, whose repository is private for now: you need read access to it. A clone made before the submodule was added gets it with `git submodule update --init tools/netsim`.
+Needs `git` and rootless `podman`. Everything else runs in a container. The Black-box Tests need the Network Simulator, the `tools/netsim` submodule ([openEaC_netSim](https://github.com/kylke/openEaC_netSim)). A clone made before the submodule was added gets it with `git submodule update --init tools/netsim`.
 On Windows, use WSL: install podman inside the WSL distribution, clone inside the WSL file system (for example `~/src`, not under `/mnt/c`: Unix sockets, which the Bus Channels are, do not work on the Windows drive, and builds there are slow), and run `tools/dev` from a WSL shell.
 
 ```
