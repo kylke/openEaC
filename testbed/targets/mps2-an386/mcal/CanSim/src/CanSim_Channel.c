@@ -96,47 +96,15 @@ void CanSim_RxInit(CanSim_RxType* rx)
     rx->overflow = FALSE;
 }
 
-/* What a whole record (COBS-decoded) asks: the records a receiver drops or the ECU
- * side ignores (hello, remote frames, unknown types) ask nothing (spec section 5). */
-static CanSim_RxKindType CanSim_RxRecord(const uint8* record, uint8 length, CanSim_RxFrameType* frame)
+uint8 CanSim_RxRecordByte(CanSim_RxType* rx, uint8 byte, uint8* record)
 {
-    CanSim_RxKindType kind = CANSIM_RX_NONE;
-    if ((length == 1u) && (record[0] == CANSIM_RECORD_HELLO_REQUEST))
-    {
-        kind = CANSIM_RX_HELLO_REQUEST;
-    }
-    else if (
-        (length >= CANSIM_FRAME_HEADER) && (record[0] == CANSIM_RECORD_FRAME) && (record[6] <= 8u)
-        && (length == (CANSIM_FRAME_HEADER + record[6])) && ((record[5] & CANSIM_FLAG_REMOTE) == 0u))
-    {
-        frame->can_id =
-            (uint32)record[1] | ((uint32)record[2] << 8u) | ((uint32)record[3] << 16u) | ((uint32)record[4] << 24u);
-        frame->extended = ((record[5] & CANSIM_FLAG_EXTENDED) != 0u) ? TRUE : FALSE;
-        frame->length   = record[6];
-        for (uint8 i = 0u; i < record[6]; i++)
-        {
-            frame->data[i] = record[CANSIM_FRAME_HEADER + i];
-        }
-        kind = CANSIM_RX_FRAME;
-    }
-    else
-    {
-        /* dropped or ignored */
-    }
-    return kind;
-}
-
-CanSim_RxKindType CanSim_RxByte(CanSim_RxType* rx, uint8 byte, CanSim_RxFrameType* frame)
-{
-    CanSim_RxKindType kind = CANSIM_RX_NONE;
+    uint8 length = 0u;
     if (byte == 0u)
     {
-        uint8 record[CANSIM_ENCODED_MAX];
-        uint8 length = 0u;
-        if ((rx->overflow == FALSE) && (rx->length > 0u)
-            && (CanSim_CobsDecode(rx->buffer, rx->length, record, &length) == E_OK))
+        if ((rx->overflow == TRUE) || (rx->length == 0u)
+            || (CanSim_CobsDecode(rx->buffer, rx->length, record, &length) != E_OK))
         {
-            kind = CanSim_RxRecord(record, length, frame);
+            length = 0u;
         }
         CanSim_RxInit(rx);
     }
@@ -148,6 +116,46 @@ CanSim_RxKindType CanSim_RxByte(CanSim_RxType* rx, uint8 byte, CanSim_RxFrameTyp
     else
     {
         rx->overflow = TRUE;
+    }
+    return length;
+}
+
+Std_ReturnType CanSim_RxFrameRecord(const uint8* record, uint8 length, CanSim_RxFrameType* frame)
+{
+    Std_ReturnType result = E_NOT_OK;
+    if ((length >= CANSIM_FRAME_HEADER) && (record[0] == CANSIM_RECORD_FRAME) && (record[6] <= 8u)
+        && (length == (CANSIM_FRAME_HEADER + record[6])) && ((record[5] & CANSIM_FLAG_REMOTE) == 0u))
+    {
+        frame->can_id =
+            (uint32)record[1] | ((uint32)record[2] << 8u) | ((uint32)record[3] << 16u) | ((uint32)record[4] << 24u);
+        frame->extended = ((record[5] & CANSIM_FLAG_EXTENDED) != 0u) ? TRUE : FALSE;
+        frame->length   = record[6];
+        for (uint8 i = 0u; i < record[6]; i++)
+        {
+            frame->data[i] = record[CANSIM_FRAME_HEADER + i];
+        }
+        result = E_OK;
+    }
+    return result;
+}
+
+CanSim_RxKindType CanSim_RxByte(CanSim_RxType* rx, uint8 byte, CanSim_RxFrameType* frame)
+{
+    CanSim_RxKindType kind = CANSIM_RX_NONE;
+    uint8             record[CANSIM_ENCODED_MAX];
+    uint8             length = CanSim_RxRecordByte(rx, byte, record);
+    if ((length == 1u) && (record[0] == CANSIM_RECORD_HELLO_REQUEST))
+    {
+        kind = CANSIM_RX_HELLO_REQUEST;
+    }
+    else if ((length > 0u) && (CanSim_RxFrameRecord(record, length, frame) == E_OK))
+    {
+        kind = CANSIM_RX_FRAME;
+    }
+    else
+    {
+        /* no record ended, or it is dropped or ignored (hello, remote frames,
+         * unknown types: spec section 5) */
     }
     return kind;
 }

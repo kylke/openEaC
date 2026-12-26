@@ -6,11 +6,19 @@
  * queued records byte by byte and confirms each frame once its last byte is handed
  * to the UART; Can_CAN0_RxInterrupt decodes received records and gives their
  * frames to CanIf.
+ *
+ * Started with "step=<pipes>" on the emulator's command line, the driver runs the
+ * ECU in Simulation time instead (adr/0013, spec/step-protocol.md) and leaves the
+ * UART alone. Can_StepInterrupt, of CMSDK TIMER0, ends each Step: it reads the next
+ * messages from a pipe of the host, the ECU's clock standing still meanwhile.
  */
 #include "Can.h"
 #include "CanIf_Cbk.h"
 #include "CanSim_Channel.h"
+#include "CanSim_Step.h"
 #include "Os.h"
+#include "Target.h"
+#include "Target_Host.h"
 
 /* CMSDK APB UART1 (QEMU mps2-an386: -serial #2). */
 #define CANSIM_UART_BASE    (0x40005000u)
@@ -44,6 +52,23 @@
 #define CANSIM_COARSE_32BIT   (0x02u) /* CTRL: 32-bit counter */
 #define CANSIM_COARSE_DIVIDER (256u)
 
+/* CMSDK TIMER0: counts down at SYSCLK to the end of the Step (target.star:
+ * step_timer_irq), once: its reload value is 0. */
+#define CANSIM_STEP_TIMER_CTRL   (*(volatile uint32*)(0x40000000u))
+#define CANSIM_STEP_TIMER_VALUE  (*(volatile uint32*)(0x40000004u))
+#define CANSIM_STEP_TIMER_RELOAD (*(volatile uint32*)(0x40000008u))
+#define CANSIM_STEP_TIMER_INT    (*(volatile uint32*)(0x4000000Cu)) /* write 1: clear */
+#define CANSIM_STEP_TIMER_ENABLE (0x1u)
+#define CANSIM_STEP_TIMER_IRQ_EN (0x8u)
+#define CANSIM_NS_P_TICK         (1000u / CANSIM_TIMER_TICKS_P_US)
+
+/* NVIC interrupt set-pending, interrupts 0 to 31; UART1's Tx interrupt
+ * (target.star: tx_irq) is 3 (Os_Mcu_Irq.h). */
+#define CANSIM_NVIC_ISPR0 (*(volatile uint32*)(0xE000E200u))
+#define CANSIM_TX_PENDING (1u << 3u)
+
+#define CANSIM_COMMAND_LINE_MAX (1024u)
+
 #define CANSIM_CAN_ID_EXTENDED (0x80000000u) /* Can_IdType: bit 31 marks an extended id */
 #define CANSIM_CAN_ID_MASK     (0x1FFFFFFFu)
 #define CANSIM_TX_DEPTH        (8u)
@@ -70,12 +95,22 @@ static uint32 CanSim_TimeLast       = 0u;
 static uint32 CanSim_TimeCoarseLast = 0u;
 static uint64 CanSim_TimeTicks      = 0u;
 
-/* ECU time in µs since Can_Init. TIMER1 gives the ticks since the last call modulo
+/* Simulation time (step protocol). */
+static boolean       CanSim_Stepped   = FALSE; /* how the ECU was started */
+static uint32        CanSim_StepIn    = TARGET_HOST_NO_FILE;
+static uint32        CanSim_StepOut   = TARGET_HOST_NO_FILE;
+static uint64        CanSim_StepUntil = 0u; /* ticks since Can_Init */
+static CanSim_RxType CanSim_StepRx;
+static uint8         CanSim_StepBuffer[256]; /* bytes read from the pipe, not decoded yet */
+static uint32        CanSim_StepBufferLength = 0u;
+static uint32        CanSim_StepBufferPos    = 0u;
+
+/* ECU time in ticks of TIMER1 since Can_Init. TIMER1 gives the ticks since the last call modulo
  * 2^32 (171 s); the coarse timer, read alongside, how many times 2^32: the ticks
  * are the TIMER1 difference plus the multiple of 2^32 nearest to the coarse
  * estimate, which is off by less than two coarse ticks. Exact for frames sent up
  * to 12.2 h apart, the coarse timer's own wrap. */
-static uint32 CanSim_TimeUs(void)
+static uint64 CanSim_Ticks(void)
 {
     SuspendAllInterrupts();
     uint32 now       = CANSIM_TIMER_VALUE;
@@ -91,14 +126,26 @@ static uint32 CanSim_TimeUs(void)
     CanSim_TimeCoarseLast = nowCoarse;
     uint64 ticks          = CanSim_TimeTicks;
     ResumeAllInterrupts();
-    return (uint32)(ticks / CANSIM_TIMER_TICKS_P_US);
+    return ticks;
+}
+
+static uint32 CanSim_TimeUs(void)
+{
+    return (uint32)(CanSim_Ticks() / CANSIM_TIMER_TICKS_P_US);
 }
 
 /* Interrupts locked: hands the first byte of the head record to the UART; the Tx
- * interrupt sends the rest. */
+ * interrupt sends the rest. In Simulation time the Tx interrupt sends it all. */
 static void CanSim_StartTx(void)
 {
-    if ((CanSim_TxActive == FALSE) && (CanSim_TxCount > 0u))
+    if (CanSim_Stepped == TRUE)
+    {
+        if (CanSim_TxCount > 0u)
+        {
+            CANSIM_NVIC_ISPR0 = CANSIM_TX_PENDING;
+        }
+    }
+    else if ((CanSim_TxActive == FALSE) && (CanSim_TxCount > 0u))
     {
         CanSim_TxActive  = TRUE;
         CanSim_TxPos     = 1u;
@@ -114,9 +161,17 @@ static Std_ReturnType CanSim_Queue(uint8* record, uint8 length, boolean confirm,
     SuspendAllInterrupts();
     if (CanSim_TxCount < CANSIM_TX_DEPTH)
     {
-        if (confirm == TRUE)
+        if (CanSim_Stepped == TRUE)
+        {
+            CanSim_StepSetRecordTime(record, CanSim_TimeUs());
+        }
+        else if (confirm == TRUE)
         {
             CanSim_SetRecordTime(record, CanSim_TimeUs());
+        }
+        else
+        {
+            /* a hello has no time */
         }
         CanSim_RecordType* slot = &CanSim_TxQueue[(CanSim_TxHead + CanSim_TxCount) % CANSIM_TX_DEPTH];
         slot->length            = CanSim_CobsEncode(record, length, slot->bytes);
@@ -138,8 +193,204 @@ static void CanSim_SendHello(void)
     (void)CanSim_Queue(hello, CanSim_HelloRecord(CAN_SIM_CONTROLLER, hello), FALSE, 0u);
 }
 
+/* The pipes are the only way on: the ECU cannot run without them. */
+static void CanSim_StepFail(const char* why)
+{
+    Target_ConsoleWrite("CanSim: Simulation time: ");
+    Target_ConsoleWrite(why);
+    Target_ConsoleWrite("\n");
+    Target_Exit(1u);
+}
+
+static void CanSim_StepWrite(const uint8* data, uint32 length)
+{
+    if (Target_HostWrite(CanSim_StepOut, data, length) != E_OK)
+    {
+        CanSim_StepFail("cannot write to the .out pipe");
+    }
+}
+
+static void CanSim_StepWriteRecord(const uint8* record, uint8 length)
+{
+    uint8 bytes[CANSIM_ENCODED_MAX];
+    CanSim_StepWrite(bytes, CanSim_CobsEncode(record, length, bytes));
+}
+
+/* Can_Init and each hello request: after a 0x00 alone (spec section 4). */
+static void CanSim_StepSendHello(void)
+{
+    static const uint8 boundary = 0u;
+    uint8              hello[CANSIM_STEP_HELLO_LENGTH];
+    uint8 length = CanSim_StepHelloRecord(1u << CAN_SIM_CONTROLLER, CanSim_Ticks() * CANSIM_NS_P_TICK, hello);
+    CanSim_StepWrite(&boundary, 1u);
+    CanSim_StepWriteRecord(hello, length);
+}
+
+/* Sends the frames waiting and confirms them. */
+static void CanSim_StepSendFrames(void)
+{
+    boolean waiting = TRUE;
+    while (waiting == TRUE)
+    {
+        PduIdType handle = 0u;
+        SuspendAllInterrupts();
+        waiting = (CanSim_TxCount > 0u) ? TRUE : FALSE;
+        if (waiting == TRUE)
+        {
+            const CanSim_RecordType* record = &CanSim_TxQueue[CanSim_TxHead];
+            CanSim_StepWrite(record->bytes, record->length);
+            handle        = record->swPduHandle;
+            CanSim_TxHead = (uint8)((CanSim_TxHead + 1u) % CANSIM_TX_DEPTH);
+            CanSim_TxCount--;
+        }
+        ResumeAllInterrupts();
+        if (waiting == TRUE)
+        {
+            CanIf_TxConfirmation(handle);
+        }
+    }
+}
+
+/* The Step has ended: the frames still waiting belong to it. */
+static void CanSim_StepSendDone(void)
+{
+    uint8 done[CANSIM_STEP_TIME_LENGTH];
+    CanSim_StepSendFrames();
+    CanSim_StepWriteRecord(done, CanSim_StepDoneRecord(CanSim_Ticks() * CANSIM_NS_P_TICK, done));
+}
+
+/* What the next record asks. The read is where the ECU stands still. */
+static CanSim_StepRxKindType CanSim_StepReceive(CanSim_StepRxType* asked)
+{
+    CanSim_StepRxKindType kind = CANSIM_STEP_RX_NONE;
+    while (kind == CANSIM_STEP_RX_NONE)
+    {
+        if (CanSim_StepBufferPos == CanSim_StepBufferLength)
+        {
+            CanSim_StepBufferPos    = 0u;
+            CanSim_StepBufferLength = Target_HostRead(CanSim_StepIn, CanSim_StepBuffer, sizeof(CanSim_StepBuffer));
+            if (CanSim_StepBufferLength == 0u)
+            {
+                CanSim_StepFail("cannot read from the .in pipe");
+            }
+        }
+        kind = CanSim_StepRxByte(&CanSim_StepRx, CanSim_StepBuffer[CanSim_StepBufferPos], asked);
+        CanSim_StepBufferPos++;
+    }
+    return kind;
+}
+
+/* Lets the ECU run until CanSim_StepUntil: FALSE if that time has come. A Step
+ * longer than the timer's range takes several turns of it. */
+static boolean CanSim_StepRun(void)
+{
+    boolean runs = FALSE;
+    uint64  now  = CanSim_Ticks();
+    if (CanSim_StepUntil > now)
+    {
+        uint64 left              = CanSim_StepUntil - now;
+        CANSIM_STEP_TIMER_CTRL   = 0u;
+        CANSIM_STEP_TIMER_INT    = 1u;
+        CANSIM_STEP_TIMER_RELOAD = 0u;
+        CANSIM_STEP_TIMER_VALUE  = (left > 0xFFFFFFFFu) ? 0xFFFFFFFFu : (uint32)left;
+        CANSIM_STEP_TIMER_CTRL   = CANSIM_STEP_TIMER_ENABLE | CANSIM_STEP_TIMER_IRQ_EN;
+        runs                     = TRUE;
+    }
+    return runs;
+}
+
+static Std_ReturnType CanSim_Receive(Can_IdType id, const uint8* data, uint8 length);
+
+static void CanSim_ReceiveFrame(const CanSim_RxFrameType* frame)
+{
+    Can_IdType id = (frame->extended == TRUE) ? (frame->can_id | CANSIM_CAN_ID_EXTENDED) : frame->can_id;
+    (void)CanSim_Receive(id, frame->data, frame->length);
+}
+
+/* Between two Steps: does what the clock side asks, until it says to run. */
+static void CanSim_StepWait(void)
+{
+    boolean runs = FALSE;
+    while (runs == FALSE)
+    {
+        CanSim_StepRxType     asked;
+        CanSim_StepRxKindType kind = CanSim_StepReceive(&asked);
+        if (kind == CANSIM_STEP_RX_HELLO_REQUEST)
+        {
+            CanSim_StepSendHello();
+        }
+        else if (kind == CANSIM_STEP_RX_FRAME)
+        {
+            if (asked.controller == CAN_SIM_CONTROLLER)
+            {
+                CanSim_ReceiveFrame(&asked.frame);
+            }
+        }
+        else
+        {
+            /* Rounded up: the Step never ends before its time. */
+            CanSim_StepUntil = asked.until_ns / CANSIM_NS_P_TICK;
+            CanSim_StepUntil += ((asked.until_ns % CANSIM_NS_P_TICK) != 0u) ? 1u : 0u;
+            runs = CanSim_StepRun();
+            if (runs == FALSE)
+            {
+                CanSim_StepSendDone();
+            }
+        }
+    }
+}
+
+/* <pipes><suffix>, opened. */
+static uint32 CanSim_StepOpen(char* pipes, uint32 length, const char* suffix)
+{
+    uint32 i = 0u;
+    do
+    {
+        pipes[length + i] = suffix[i];
+        i++;
+    } while (suffix[i - 1u] != '\0');
+    uint32 file = Target_HostOpen(pipes);
+    if (file == TARGET_HOST_NO_FILE)
+    {
+        Target_ConsoleWrite(pipes);
+        Target_ConsoleWrite("\n");
+        CanSim_StepFail("cannot open this pipe");
+    }
+    return file;
+}
+
+/* Simulation time, when the emulator's command line says "step=<pipes>": opens the
+ * pipes <pipes>.in and <pipes>.out. */
+static void CanSim_StepDetect(void)
+{
+    static const char prefix[] = "step=";
+    static char       line[CANSIM_COMMAND_LINE_MAX + 8u]; /* and a suffix */
+    uint32            length = 0u;
+    if (Target_HostCommandLine(line, CANSIM_COMMAND_LINE_MAX) != E_OK)
+    {
+        CanSim_StepFail("the emulator's command line is too long");
+    }
+    while ((prefix[length] != '\0') && (line[length] == prefix[length]))
+    {
+        length++;
+    }
+    CanSim_Stepped = (prefix[length] == '\0') ? TRUE : FALSE;
+    if ((CanSim_Stepped == TRUE) && (CanSim_StepIn == TARGET_HOST_NO_FILE))
+    {
+        while (line[length] != '\0')
+        {
+            length++;
+        }
+        const uint32 start = sizeof(prefix) - 1u;
+        CanSim_StepOut     = CanSim_StepOpen(&line[start], length - start, ".out");
+        CanSim_StepIn      = CanSim_StepOpen(&line[start], length - start, ".in");
+        CanSim_RxInit(&CanSim_StepRx);
+    }
+}
+
 static void CanSim_ChannelInit(void)
 {
+    CanSim_StepDetect();
     SuspendAllInterrupts();
     CanSim_TxHead   = 0u;
     CanSim_TxCount  = 0u;
@@ -151,11 +402,22 @@ static void CanSim_ChannelInit(void)
     CanSim_TimeLast       = CANSIM_TIMER_VALUE;
     CanSim_TimeCoarseLast = CANSIM_COARSE_VALUE;
     CanSim_TimeTicks      = 0u;
-    CANSIM_UART_BAUDDIV   = 16u;
-    CANSIM_UART_INT       = CANSIM_INT_TX | CANSIM_INT_RX;
-    CANSIM_UART_CTRL      = CANSIM_UART_TX_EN | CANSIM_UART_RX_EN | CANSIM_UART_TX_INT | CANSIM_UART_RX_INT;
+    if (CanSim_Stepped == FALSE)
+    {
+        CANSIM_UART_BAUDDIV = 16u;
+        CANSIM_UART_INT     = CANSIM_INT_TX | CANSIM_INT_RX;
+        CANSIM_UART_CTRL    = CANSIM_UART_TX_EN | CANSIM_UART_RX_EN | CANSIM_UART_TX_INT | CANSIM_UART_RX_INT;
+    }
     ResumeAllInterrupts();
-    CanSim_SendHello();
+    if (CanSim_Stepped == TRUE)
+    {
+        CanSim_StepSendHello();
+        CanSim_StepWait();
+    }
+    else
+    {
+        CanSim_SendHello();
+    }
 }
 
 /* The controller left STARTED: frames not yet sent are dropped, unconfirmed. */
@@ -189,13 +451,18 @@ static void CanSim_ChannelFlush(void)
 /* E_OK, or CAN_BUSY when the queue is full. */
 static Std_ReturnType CanSim_ChannelWrite(const Can_PduType* PduInfo)
 {
-    uint8 record[CANSIM_RECORD_MAX];
-    uint8 length = CanSim_FrameRecord(
-        PduInfo->id & CANSIM_CAN_ID_MASK,
-        ((PduInfo->id & CANSIM_CAN_ID_EXTENDED) != 0u) ? TRUE : FALSE,
-        PduInfo->sdu,
-        PduInfo->length,
-        record); /* time_us: CanSim_Queue */
+    uint8   record[CANSIM_ENCODED_MAX]; /* time_us: CanSim_Queue */
+    uint8   length;
+    uint32  id       = PduInfo->id & CANSIM_CAN_ID_MASK;
+    boolean extended = ((PduInfo->id & CANSIM_CAN_ID_EXTENDED) != 0u) ? TRUE : FALSE;
+    if (CanSim_Stepped == TRUE)
+    {
+        length = CanSim_StepFrameRecord(CAN_SIM_CONTROLLER, id, extended, PduInfo->sdu, PduInfo->length, record);
+    }
+    else
+    {
+        length = CanSim_FrameRecord(id, extended, PduInfo->sdu, PduInfo->length, record);
+    }
     return CanSim_Queue(record, length, TRUE, PduInfo->swPduHandle);
 }
 
@@ -277,6 +544,7 @@ static Std_ReturnType CanSim_Receive(Can_IdType id, const uint8* data, uint8 len
 
 void Can_CAN0_RxInterrupt(void);
 void Can_CAN0_TxInterrupt(void);
+void Can_StepInterrupt(void);
 
 void Can_CAN0_RxInterrupt(void)
 {
@@ -291,8 +559,7 @@ void Can_CAN0_RxInterrupt(void)
         }
         else if (kind == CANSIM_RX_FRAME)
         {
-            Can_IdType id = (frame.extended == TRUE) ? (frame.can_id | CANSIM_CAN_ID_EXTENDED) : frame.can_id;
-            (void)CanSim_Receive(id, frame.data, frame.length);
+            CanSim_ReceiveFrame(&frame);
         }
         else
         {
@@ -304,7 +571,11 @@ void Can_CAN0_RxInterrupt(void)
 void Can_CAN0_TxInterrupt(void)
 {
     CANSIM_UART_INT = CANSIM_INT_TX;
-    if (CanSim_TxActive == TRUE)
+    if (CanSim_Stepped == TRUE)
+    {
+        CanSim_StepSendFrames();
+    }
+    else if (CanSim_TxActive == TRUE)
     {
         const CanSim_RecordType* record = &CanSim_TxQueue[CanSim_TxHead];
         if (CanSim_TxPos < record->length)
@@ -326,5 +597,15 @@ void Can_CAN0_TxInterrupt(void)
                 CanIf_TxConfirmation(handle);
             }
         }
+    }
+}
+
+void Can_StepInterrupt(void)
+{
+    CANSIM_STEP_TIMER_INT = 1u;
+    if ((CanSim_Stepped == TRUE) && (CanSim_StepRun() == FALSE))
+    {
+        CanSim_StepSendDone();
+        CanSim_StepWait();
     }
 }

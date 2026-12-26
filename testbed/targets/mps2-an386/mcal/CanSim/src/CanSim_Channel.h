@@ -21,8 +21,10 @@
 #define CANSIM_FRAME_HEADER (11u)
 #define CANSIM_RECORD_MAX   (CANSIM_FRAME_HEADER + 8u)
 #define CANSIM_HELLO_LENGTH (3u)
-/* COBS adds one byte per 254 (one here), then the 0x00 delimiter. */
-#define CANSIM_ENCODED_MAX  (CANSIM_RECORD_MAX + 2u)
+/* The longest record, encoded: a frame of the step protocol, 2 bytes longer than a
+ * Bus Channel's (CanSim_Step.h). COBS adds one byte per 254 (one here), then the
+ * 0x00 delimiter. */
+#define CANSIM_ENCODED_MAX  (CANSIM_RECORD_MAX + 2u + 2u)
 
 /* COBS: out gets the encoded record and its 0x00 delimiter; returns its length. */
 uint8 CanSim_CobsEncode(const uint8* in, uint8 length, uint8* out);
@@ -64,6 +66,13 @@ typedef struct
 } CanSim_RxType;
 
 void CanSim_RxInit(CanSim_RxType* rx);
+
+/* One byte received. At a delimiter, the record it ends, decoded into record
+ * (CANSIM_ENCODED_MAX bytes): returns its length, 0 when there is none. */
+uint8 CanSim_RxRecordByte(CanSim_RxType* rx, uint8 byte, uint8* record);
+
+/* The fields of a frame record: E_NOT_OK if a receiver drops it (spec section 5). */
+Std_ReturnType CanSim_RxFrameRecord(const uint8* record, uint8 length, CanSim_RxFrameType* frame);
 
 /* One byte from the bus side. At a delimiter, the record it ends is decoded:
  * returns what it asks, frame filled for CANSIM_RX_FRAME. */

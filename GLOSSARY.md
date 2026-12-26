@@ -226,6 +226,10 @@ _Avoid_: tick, cycle, slice
 The messages between an ECU and the program that drives its Simulation time: Frames in and "run until", "done" and Frames out.
 _Avoid_: lockstep protocol, sync protocol
 
+**Clock Side**:
+The program at the other end of the Step protocol, which decides when the ECU may run and plays the bus.
+_Avoid_: master, coordinator, stepper
+
 **Trace**:
 The Frames seen on a Bus Channel in order, both those the ECU under test sends and those the Rest of Bus sends, each decoded into its Signals.
 _Avoid_: log, dump, capture
