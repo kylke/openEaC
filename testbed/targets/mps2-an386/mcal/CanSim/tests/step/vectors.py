@@ -23,7 +23,7 @@ def valid_row(name, fields, record, wire):
     data_c, data_n = c_bytes(f.get("data", ""))
     time_ns = int(f.get("time_ns", f.get("until_ns", "0")), 0)
     return (
-        f'    {{"{name}", CANSIMSTEPTEST_{KINDS[f["type"]]}, {number("version")}, {number("controllers")}, {time_ns:#x}ull, '
+        f'    {{"{name}", CANSIMSTEPTEST_{KINDS[f["type"]]}, {number("version")}, {number("controllers")}, {number("token")}, {time_ns:#x}ull, '
         f'{number("controller")}, {number("can_id")}, {"TRUE" if f.get("extended") == "1" else "FALSE"}, '
         f'{number("time_us")}, {data_c if data_n else "{0u}"}, {data_n}u, {record_c}, {record_n}u, {wire_c}, {wire_n}u}},'
     )

@@ -23,6 +23,7 @@ typedef struct
     CanSimStepTest_KindType kind;
     uint8                   version; /* hello */
     uint32                  controllers;
+    uint32                  token;      /* hello, hello request */
     uint64                  time_ns;    /* hello, done; run: until_ns */
     uint8                   controller; /* frame */
     uint32                  can_id;

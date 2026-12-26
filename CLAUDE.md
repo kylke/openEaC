@@ -16,7 +16,7 @@ XMen/ docs/  Upstream submodules: only read by tools/gather-upstream
 
 The **Network Simulator** (`netsim`, Rust) is its own repository (`openEaC_netSim`); work on it in its own clone, next to this one. `tools/netsim` is the copy the Black-box Tests use: a submodule pinned at a commit, never edited. netsim names an ECU under test by an ECU Manifest (its format, its spec); netsim's `gui/` front end is built on the host with Node, never in the dev container. To use a newer netsim, push it, then `git -C tools/netsim fetch && git -C tools/netsim checkout <commit>` and commit the submodule.
 
-netsim reads files here and never edits them: it evaluates `domains/communication/network.star` and the networks of `testbed/networks/` by path, keeps a verbatim copy of `spec/bus-channel.md` (its tests fail when the two differ), reads networks with the `starlark` crate at the version of `generator/Cargo.lock` (its tests check it; this repository owns the version), and its end-to-end tests run the built Door through `tools/dev` (finding the dev image by the tag `tools/dev` gives it, the Containerfile's hash). Its CI checks out this repository's `main`, so a change to `spec/bus-channel.md` lands here first, then in netsim's copy. A change to any of these changes its contract: run its tests (`cargo test` in its clone's `rust/`; it finds this repository at `../openEaC` or through `OPENEAC_DIR`).
+netsim reads files here and never edits them: it evaluates `domains/communication/network.star` and the networks of `testbed/networks/` by path, keeps verbatim copies of `spec/bus-channel.md` and `spec/step-protocol.md` (its tests fail when they differ), reads networks with the `starlark` crate at the version of `generator/Cargo.lock` (its tests check it; this repository owns the version), and its end-to-end tests run the built Door through `tools/dev` (finding the dev image by the tag `tools/dev` gives it, the Containerfile's hash). Its CI checks out this repository's `main`, so a change to one of these specs lands here first, then in netsim's copy. A change to any of these changes its contract: run its tests (`cargo test` in its clone's `rust/`; it finds this repository at `../openEaC` or through `OPENEAC_DIR`).
 
 ## Commands
 
@@ -31,7 +31,7 @@ cd testbed
 ../tools/dev ctest --preset module-tests -R os-full  # one Module Test (after a build)
 ../tools/dev cmake --build --preset mps2-an386 --target run-os-full       # run, console on terminal
 ../tools/dev cmake --build --preset mps2-an386 --target run-door          # ECU Application: waits for a client on build/mps2-an386/apps/door/door.can0.sock
-../tools/dev build/mps2-an386/apps/door/door-run --step                   # the same in Simulation time (adr/0013): waits for a clock side on door.step.in and door.step.out
+../tools/dev build/mps2-an386/apps/door/door-run --step                   # the same in Simulation time (adr/0013): waits for a clock side on door.step.in and door.step.out; until one runs it, only SIGKILL ends it
 ../tools/dev cmake --build --preset mps2-an386 --target config-os-full    # regenerate its generated/config/
 ../tools/dev build/mps2-an386/modules/Os/full/os-full-debug               # QEMU paused + gdb attached
 ../tools/dev python3 ../tools/gather-upstream <Module>                    # refresh a Module's Upstream copies

@@ -43,7 +43,7 @@ static uint8 CanSimStepTest_Build(const CanSimStepTest_ValidType* v, uint8* out)
     if (v->kind == CANSIMSTEPTEST_HELLO)
     {
         MODULE_TEST_CHECK(v->version == CANSIM_STEP_VERSION);
-        length = CanSim_StepHelloRecord(v->controllers, v->time_ns, out);
+        length = CanSim_StepHelloRecord(v->controllers, v->time_ns, v->token, out);
     }
     else if (v->kind == CANSIMSTEPTEST_DONE)
     {
@@ -89,6 +89,7 @@ static void CanSimStepTest_CheckValid(const CanSimStepTest_ValidType* v)
     if (v->kind == CANSIMSTEPTEST_HELLO_REQUEST)
     {
         MODULE_TEST_CHECK(kind == CANSIM_STEP_RX_HELLO_REQUEST);
+        MODULE_TEST_CHECK(asked.token == v->token);
     }
     else if (v->kind == CANSIMSTEPTEST_RUN)
     {
@@ -113,7 +114,7 @@ static void CanSimStepTest_CheckValid(const CanSimStepTest_ValidType* v)
 /* After bytes it must drop, a receiver still takes the next record. */
 static void CanSimStepTest_CheckDropped(const CanSimStepTest_DroppedType* v)
 {
-    static const uint8 hello_request[] = {0x02u, 0x02u, 0x00u};
+    static const uint8 hello_request[] = {0x06u, 0x02u, 0x01u, 0x01u, 0x01u, 0x01u, 0x00u};
     CanSim_RxType      rx;
     CanSim_StepRxType  asked;
     ModuleTest_Log(v->name);

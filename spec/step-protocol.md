@@ -26,7 +26,7 @@ Two named pipes (FIFOs) of the host carry bytes, one in each direction, each a s
 
 1. **The ECU sends a hello** when its CAN driver initializes (`Can_Init`), and stands still. `Can_Init` is time 0 of the ECU's clock, so the time in this hello is not exactly 0 (about 2 µs on `mps2-an386`). What the ECU does before it takes the same emulated time in every run.
 2. **The clock side starts a Step**: it sends the ECU's frames, if any, then a `run` with the time until which the ECU may run.
-3. **The ECU gives each frame** to its CAN Interface in the order received, at the start of the Step, then runs. It sends its own frames as they go out, each with the time at which it was written.
+3. **The ECU gives each frame** to its CAN Interface in the order received, one after the other from the start of the Step, and runs. It sends its own frames as they go out, each with the time at which it was written.
 4. **The ECU ends the Step** with a `done`, which holds the time at which it really stopped, and stands still again. Every frame of the Step comes before its `done`.
 5. Back to 2.
 
@@ -40,11 +40,15 @@ Two named pipes (FIFOs) of the host carry bytes, one in each direction, each a s
 
 If the clock side ends, the ECU finishes its Step and stands still. Another may take over from there:
 
-1. it sends a hello request;
-2. it drops all it reads up to the first `0x00`, then reads records until a hello. The frames and the `done` before that hello belong to the Step that the earlier clock side did not finish reading; it may use or drop them;
+1. it sends a hello request with a `token` that no earlier clock side of this ECU is likely to have used, such as a random number;
+2. it drops all it reads until the hello with that token. What comes before belongs to the earlier clock side: the rest of a record, frames, a `done`, and hellos that answer its requests;
 3. the hello's time is where the ECU stands, and the next `run` goes on from there.
 
-An ECU still running a Step answers at the end of that Step.
+An ECU still running a Step answers at the end of that Step. A clock side that does not know whether it is the ECU's first may always start this way.
+
+### An ECU that starts again
+
+A hello in place of the `done` of a Step means that the ECU initialized its CAN driver again (after a reset, for example): its clock starts again from that hello, it stands still, and no `done` comes for that Step. The frames it has read, or sent, before are not taken back.
 
 ## 3. Framing
 
@@ -62,8 +66,9 @@ All integers are unsigned and little endian. The first byte of a record is its t
 | 1 | `protocol_version` | u8 | `1` |
 | 2 | `controllers` | u32 | bit N is set when the ECU has the CAN controller with `id` N |
 | 6 | `time_ns` | u64 | the ECU's time, at which it stands still |
+| 14 | `token` | u32 | the hello request's, or 0 when the CAN driver initializes |
 
-Exactly 14 bytes. The ECU side sends one when its CAN driver initializes and one for each hello request, each after a `0x00` alone, so that a clock side that takes over finds where it starts. The clock side must refuse a `protocol_version` it does not know.
+Exactly 18 bytes. The ECU side sends one when its CAN driver initializes and one for each hello request, each after a `0x00` alone, so that a clock side that takes over finds where it starts. The clock side must refuse a `protocol_version` it does not know.
 
 ### frame (`0x01`), both directions
 
@@ -77,7 +82,12 @@ Exactly `13 + length` bytes. In the frame record, `time_us` of a frame the ECU s
 
 ### hello request (`0x02`), clock side → ECU side
 
-Exactly 1 byte, the type.
+| Offset | Field | Type | Value |
+|---|---|---|---|
+| 0 | type | u8 | `0x02` |
+| 1 | `token` | u32 | any number but 0: the hello that answers has the same |
+
+Exactly 5 bytes.
 
 ### run (`0x03`), clock side → ECU side
 
@@ -109,7 +119,7 @@ The ECU side also drops the frames for a CAN controller that is not started: tho
 
 ## 6. Flow control
 
-- **Clock side → ECU side:** any number of frames may come before a `run`. The ECU's software takes time to receive each one, as on a real ECU, so a Step with more frames than it can handle ends late.
+- **Clock side → ECU side:** any number of frames may come before a `run`. The ECU's software takes time to receive each one, and other interrupts of the ECU may run between two of them. A Step with more frames than it can receive in that time ends late. Smaller Steps bring the frames closer to when a real bus would.
 - **ECU side → clock side:** as on a Bus Channel, `Can_Write` returns `CAN_BUSY` when the driver's queue is full. A frame counts as on the bus, and is confirmed (`CanIf_TxConfirmation`), once its record is written to the pipe, during the Step.
 
 ## 7. Versions
@@ -122,9 +132,9 @@ Each row gives the fields of a record, the record and its bytes on the wire (COB
 
 | Vector | Fields | Record | On the wire |
 |---|---|---|---|
-| hello of an ECU with controller 0 | `type=hello version=1 controllers=0x1 time_ns=0` | `00 01 01 00 00 00 00 00 00 00 00 00 00 00` | `01 03 01 01 01 01 01 01 01 01 01 01 01 01 01 00` |
-| hello of an ECU taken over at 1.5 s | `type=hello version=1 controllers=0x1 time_ns=1500009520` | `00 01 01 00 00 00 30 54 68 59 00 00 00 00` | `01 03 01 01 01 01 05 30 54 68 59 01 01 01 01 00` |
-| hello request | `type=hello_request` | `02` | `02 02 00` |
+| hello of an ECU with controller 0 | `type=hello version=1 controllers=0x1 time_ns=0 token=0` | `00 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00` | `01 03 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 01 00` |
+| hello of an ECU taken over at 1.5 s | `type=hello version=1 controllers=0x1 time_ns=1500009520 token=0xc0de0001` | `00 01 01 00 00 00 30 54 68 59 00 00 00 00 01 00 de c0` | `01 03 01 01 01 01 05 30 54 68 59 01 01 01 02 01 03 de c0 00` |
+| hello request | `type=hello_request token=0xc0de0001` | `02 01 00 de c0` | `03 02 01 03 de c0 00` |
 | run until 1 ms | `type=run until_ns=1000000` | `03 40 42 0f 00 00 00 00 00` | `05 03 40 42 0f 01 01 01 01 01 00` |
 | run until about 815 hours | `type=run until_ns=0xa6b7c8d9e0f12` | `03 12 0f 9e 8d 7c 6b 0a 00` | `09 03 12 0f 9e 8d 7c 6b 0a 01 00` |
 | done, 40 ns late | `type=done time_ns=1000040` | `04 68 42 0f 00 00 00 00 00` | `05 04 68 42 0f 01 01 01 01 01 00` |
@@ -138,7 +148,7 @@ A receiver must drop each of these (section 5):
 |---|---|---|
 | bad COBS | the code `05` announces 4 more bytes, 2 follow | `05 01 02 00` |
 | unknown type | type `0x7f` | `03 7f 01 00` |
-| hello request of 2 bytes | a hello request is exactly 1 byte | `03 02 01 00` |
+| hello request without its token | a hello request is exactly 5 bytes | `02 02 00` |
 | run of 8 bytes | a run is exactly 9 bytes | `05 03 40 42 0f 01 01 01 01 00` |
 | run of 10 bytes | a run is exactly 9 bytes | `05 03 40 42 0f 01 01 01 01 02 01 00` |
 | frame of a Bus Channel | no `controller_id` | `02 01 02 02 01 01 02 04 01 01 01 05 01 02 03 04 00` |

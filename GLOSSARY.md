@@ -51,7 +51,7 @@ The small interface every Target implements so that Applications never touch boa
 _Avoid_: HAL, BSP, runtime
 
 **Simulated Controller**:
-A CAN driver of an emulated Target that plays a CAN controller, since the emulator has none; its bus is always a Bus Channel.
+A CAN driver of an emulated Target that plays a CAN controller, since the emulator has none; its bus is a Bus Channel or, in Simulation time, played by the Clock Side.
 _Avoid_: virtual CAN, fake driver
 
 **Application**:
@@ -71,7 +71,7 @@ The on-target functions Module Tests use to check behaviour and report one pass 
 _Avoid_: Scenario Library, test framework, helpers
 
 **ECU Application**:
-An Application that implements one ECU of a Network Description and contains no test code; its buses leave the emulator through Bus Channels.
+An Application that implements one ECU of a Network Description and contains no test code; its buses leave the emulator through Bus Channels or, in Simulation time, the Step protocol.
 _Avoid_: firmware, ECU image
 
 **Black-box Test**:
@@ -207,7 +207,7 @@ The program at the other end of a Bus Channel (the Network Simulator, run by han
 _Avoid_: far end, peer
 
 **Rest of Bus**:
-The other ECUs of a Network Description, simulated by the Bus Side of a Bus Channel.
+The other ECUs of a Network Description, simulated by the Bus Side of a Bus Channel or by the Clock Side.
 _Avoid_: residual bus, restbus, peer
 
 **ECU time**:

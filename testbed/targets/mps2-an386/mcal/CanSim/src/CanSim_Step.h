@@ -17,11 +17,13 @@
 #define CANSIM_STEP_RUN           (0x03u)
 #define CANSIM_STEP_DONE          (0x04u)
 
-#define CANSIM_STEP_HELLO_LENGTH (14u) /* type, version, controllers (4), time_ns (8) */
-#define CANSIM_STEP_TIME_LENGTH  (9u)  /* run, done: type, a time in ns (8) */
+#define CANSIM_STEP_HELLO_LENGTH         (18u) /* type, version, controllers (4), time_ns (8), token (4) */
+#define CANSIM_STEP_HELLO_REQUEST_LENGTH (5u)  /* type, token (4) */
+#define CANSIM_STEP_TIME_LENGTH          (9u)  /* run, done: type, a time in ns (8) */
 
-/* A hello; bit N of controllers: the ECU has CAN controller N. Returns its length. */
-uint8 CanSim_StepHelloRecord(uint32 controllers, uint64 time_ns, uint8* out);
+/* A hello; bit N of controllers: the ECU has CAN controller N. token: of the
+ * request it answers, or 0. Returns its length. */
+uint8 CanSim_StepHelloRecord(uint32 controllers, uint64 time_ns, uint32 token, uint8* out);
 
 /* A done; returns its length. */
 uint8 CanSim_StepDoneRecord(uint64 time_ns, uint8* out);
@@ -43,7 +45,7 @@ typedef enum
 {
     CANSIM_STEP_RX_NONE,          /* nothing: no record ended, or it is dropped */
     CANSIM_STEP_RX_FRAME,         /* a data frame for controller */
-    CANSIM_STEP_RX_HELLO_REQUEST, /* send a hello */
+    CANSIM_STEP_RX_HELLO_REQUEST, /* send a hello with token */
     CANSIM_STEP_RX_RUN            /* run until until_ns */
 } CanSim_StepRxKindType;
 
@@ -51,6 +53,7 @@ typedef struct
 {
     uint8              controller; /* CANSIM_STEP_RX_FRAME */
     CanSim_RxFrameType frame;
+    uint32             token;    /* CANSIM_STEP_RX_HELLO_REQUEST */
     uint64             until_ns; /* CANSIM_STEP_RX_RUN */
 } CanSim_StepRxType;
 

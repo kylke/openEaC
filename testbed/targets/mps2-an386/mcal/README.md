@@ -28,5 +28,6 @@ Started with `<app>-run --step`, the same ELF runs in Simulation time (adr/0013)
 - **Standing still.** The driver reads `.step.in` with Arm semihosting (`runtime/include/Target_Host.h`): the emulator, and its clock, stop until bytes come.
 - **End of a Step.** TIMER0 counts down to it. Its interrupt comes a little late: usually 10 µs, 36 µs at most in the Door's tests, more when the ECU has interrupts disabled for longer. A Step may be longer than the timer's 171 s.
 - **CPU speed.** `-icount shift=5,sleep=off`: 32 ns an instruction, whatever the computer does. The OS's idle task must keep running: with `wfi` in it, runs were no longer repeatable (adr/0013).
+- **Receiving.** The step timer's interrupt gives CanIf the frames of a Step, about 60 µs each in the Door. When another interrupt waits, it lets it run before the next frame: a batch may take longer than an OS tick, and the OS would lose ticks.
 - **Queue.** The Bus Channel's, 8 frames: the Tx interrupt writes them to `.step.out` as they come.
-- **Leftovers.** An ECU whose clock side was killed stands still until another takes over or someone ends it.
+- **Leftovers.** An ECU whose clock side was killed stands still until another takes over or someone ends it. While it stands still, QEMU does not see Ctrl-C or `SIGTERM`: use `SIGKILL`, or send `SIGTERM` and then a hello request, which wakes it.

@@ -13,12 +13,23 @@ static void CanSim_PutLe(uint8* out, uint64 value, uint8 bytes)
     }
 }
 
-uint8 CanSim_StepHelloRecord(uint32 controllers, uint64 time_ns, uint8* out)
+static uint64 CanSim_GetLe(const uint8* in, uint8 bytes)
+{
+    uint64 value = 0u;
+    for (uint8 i = bytes; i > 0u; i--)
+    {
+        value = (value << 8u) | in[i - 1u];
+    }
+    return value;
+}
+
+uint8 CanSim_StepHelloRecord(uint32 controllers, uint64 time_ns, uint32 token, uint8* out)
 {
     out[0] = CANSIM_STEP_HELLO;
     out[1] = CANSIM_STEP_VERSION;
     CanSim_PutLe(&out[2], controllers, 4u);
     CanSim_PutLe(&out[6], time_ns, 8u);
+    CanSim_PutLe(&out[14], token, 4u);
     return CANSIM_STEP_HELLO_LENGTH;
 }
 
@@ -57,18 +68,15 @@ CanSim_StepRxKindType CanSim_StepRxByte(CanSim_RxType* rx, uint8 byte, CanSim_St
     {
         /* no record ended, or it does not decode */
     }
-    else if ((record[0] == CANSIM_STEP_HELLO_REQUEST) && (length == 1u))
+    else if ((record[0] == CANSIM_STEP_HELLO_REQUEST) && (length == CANSIM_STEP_HELLO_REQUEST_LENGTH))
     {
-        kind = CANSIM_STEP_RX_HELLO_REQUEST;
+        asked->token = (uint32)CanSim_GetLe(&record[1], 4u);
+        kind         = CANSIM_STEP_RX_HELLO_REQUEST;
     }
     else if ((record[0] == CANSIM_STEP_RUN) && (length == CANSIM_STEP_TIME_LENGTH))
     {
-        asked->until_ns = 0u;
-        for (uint8 i = 8u; i > 0u; i--)
-        {
-            asked->until_ns = (asked->until_ns << 8u) | record[i];
-        }
-        kind = CANSIM_STEP_RX_RUN;
+        asked->until_ns = CanSim_GetLe(&record[1], 8u);
+        kind            = CANSIM_STEP_RX_RUN;
     }
     else if (
         (record[0] == CANSIM_STEP_FRAME) && (length > CANSIM_STEP_FRAME_AT)

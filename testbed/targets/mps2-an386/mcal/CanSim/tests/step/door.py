@@ -5,8 +5,10 @@ driven by this small clock side, which also plays the Bcm. It uses no Network
 Simulator: the protocol needs none (adr/0013).
     door.py <build>/apps/door"""
 import ctypes
+import itertools
 import os
 import pathlib
+import select
 import signal
 import struct
 import subprocess
@@ -20,6 +22,7 @@ MS = 1_000_000  # ns
 # How late a Step may end (the Target's mcal/README.md).
 LATE_MAX_NS = 50_000
 PR_SET_PDEATHSIG = 1
+TOKENS = itertools.count(0xC0DE0001)
 APP = pathlib.Path(sys.argv.pop(1)).resolve()
 
 
@@ -47,6 +50,10 @@ def decode(run):
 
 def run_until(until_ns):
     return encode(struct.pack("<BQ", RUN, until_ns))
+
+
+def hello_request(token):
+    return encode(struct.pack("<BI", HELLO_REQUEST, token))
 
 
 def bcm_command(lock_request, controller=0):
@@ -82,8 +89,8 @@ class ClockSide:
 
     def hello(self):
         record = self.record()
-        assert record[0] == HELLO and len(record) == 14, record
-        return struct.unpack("<BIQ", record[1:])
+        assert record[0] == HELLO and len(record) == 18 and record[14:] == bytes(4), record
+        return struct.unpack("<BIQ", record[1:14])
 
     def step(self, until_ns, frames=b""):
         """One Step: the frames of the ECU, as (time_us, can_id, data), and when it stopped."""
@@ -99,11 +106,12 @@ class ClockSide:
         return sent, struct.unpack("<Q", record[1:])[0]
 
     def take_over(self):
-        self.writer.write(b"\0" + encode(bytes([HELLO_REQUEST])))
-        self.bytes_until_zero()
-        while (record := self.record())[0] != HELLO:
+        token = next(TOKENS)
+        self.writer.write(hello_request(token))
+        # First the rest of what an earlier clock side left.
+        while (record := self.record())[:1] + record[14:] != struct.pack("<BI", HELLO, token):
             pass
-        return struct.unpack("<BIQ", record[1:])
+        return struct.unpack("<BIQ", record[1:14])
 
 
 def die_with_the_test():
@@ -121,10 +129,23 @@ class Door:
             start_new_session=True,
             preexec_fn=die_with_the_test,
         )
-        # The script creates the pipes; opening them then waits for the ECU.
-        while not all(os.path.exists(f"{APP}/door.step.{end}") for end in ("in", "out")):
-            time.sleep(0.01)
+        self.wait_for_the_hello()
         self.clock = ClockSide()
+
+    def wait_for_the_hello(self):
+        """Opening a pipe that no ECU opened would wait for ever."""
+        out = f"{APP}/door.step.out"
+        while not os.path.exists(out):
+            self.check_it_runs()
+            time.sleep(0.01)
+        reader = os.open(out, os.O_RDONLY | os.O_NONBLOCK)
+        while not select.select([reader], [], [], 0.05)[0]:
+            self.check_it_runs()
+        os.close(reader)
+
+    def check_it_runs(self):
+        if self.process.poll() is not None:
+            raise RuntimeError(f"door-run ended with status {self.process.returncode}: {self.console()}")
 
     def console(self):
         self.console_file.seek(0)
@@ -234,6 +255,31 @@ class StepTest(unittest.TestCase):
         door.clock.writer.write(bcm_command(2) + bcm_command(1, controller=1) + encode(b"\x7f\x01") + b"\x05\x01\x02\0")
         door.clock.step(200 * MS)
         self.assertEqual(door.console()[-1], "LockRequest 2")
+
+    def test_a_large_step_takes_no_time_from_the_os(self):
+        door = self.door()
+        door.clock.step(50 * MS)
+        status = []
+        # 60 us each: every batch takes longer than several of the OS's ticks.
+        for ms in range(60, 1060, 10):
+            frames, stopped = door.clock.step(ms * MS, bcm_command(1) * 60)
+            self.assertLess(stopped, ms * MS + LATE_MAX_NS)
+            status += [time_us for time_us, can_id, _ in frames if can_id == 0x120]
+        self.assertEqual(len(status), 10)
+        self.assertAlmostEqual(status[-1] - status[0], 900_000, delta=4_000)
+
+    def test_taking_over_from_one_that_left_a_hello_unread(self):
+        door = self.door()
+        for left in (b"", hello_request(1) + run_until(50 * MS)):
+            # ends without reading an answer, perhaps in the middle of a Step
+            door.clock.writer.write(hello_request(1) + left)
+            door.clock.close()
+            door.clock = ClockSide()
+            _, _, stopped = door.clock.take_over()
+            if left:
+                self.assertGreaterEqual(stopped, 50 * MS)
+        _, stopped = door.clock.step(60 * MS)
+        self.assertLess(abs(stopped - 60 * MS), LATE_MAX_NS)
 
     def test_a_second_ecu_on_the_same_pipes_is_refused(self):
         door = self.door()

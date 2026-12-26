@@ -60,12 +60,16 @@
 #define CANSIM_STEP_TIMER_INT    (*(volatile uint32*)(0x4000000Cu)) /* write 1: clear */
 #define CANSIM_STEP_TIMER_ENABLE (0x1u)
 #define CANSIM_STEP_TIMER_IRQ_EN (0x8u)
+#define CANSIM_STEP_PAUSE        (250u) /* 10 us: the interrupts that wait have started */
 #define CANSIM_NS_P_TICK         (1000u / CANSIM_TIMER_TICKS_P_US)
 
 /* NVIC interrupt set-pending, interrupts 0 to 31; UART1's Tx interrupt
  * (target.star: tx_irq) is 3 (Os_Mcu_Irq.h). */
-#define CANSIM_NVIC_ISPR0 (*(volatile uint32*)(0xE000E200u))
-#define CANSIM_TX_PENDING (1u << 3u)
+#define CANSIM_NVIC_ISPR0       (*(volatile uint32*)(0xE000E200u))
+/* The number of the exception that waits, 0 if none does. */
+#define CANSIM_ICSR             (*(volatile uint32*)(0xE000ED04u))
+#define CANSIM_ICSR_VECTPENDING (0x001FF000u)
+#define CANSIM_TX_PENDING       (1u << 3u)
 
 #define CANSIM_COMMAND_LINE_MAX (1024u)
 
@@ -104,6 +108,7 @@ static CanSim_RxType CanSim_StepRx;
 static uint8         CanSim_StepBuffer[256]; /* bytes read from the pipe, not decoded yet */
 static uint32        CanSim_StepBufferLength = 0u;
 static uint32        CanSim_StepBufferPos    = 0u;
+static boolean       CanSim_StepReceiving    = FALSE; /* a Step has started, its frames are not all received */
 
 /* ECU time in ticks of TIMER1 since Can_Init. TIMER1 gives the ticks since the last call modulo
  * 2^32 (171 s); the coarse timer, read alongside, how many times 2^32: the ticks
@@ -217,11 +222,11 @@ static void CanSim_StepWriteRecord(const uint8* record, uint8 length)
 }
 
 /* Can_Init and each hello request: after a 0x00 alone (spec section 4). */
-static void CanSim_StepSendHello(void)
+static void CanSim_StepSendHello(uint32 token)
 {
     static const uint8 boundary = 0u;
     uint8              hello[CANSIM_STEP_HELLO_LENGTH];
-    uint8 length = CanSim_StepHelloRecord(1u << CAN_SIM_CONTROLLER, CanSim_Ticks() * CANSIM_NS_P_TICK, hello);
+    uint8 length = CanSim_StepHelloRecord(1u << CAN_SIM_CONTROLLER, CanSim_Ticks() * CANSIM_NS_P_TICK, token, hello);
     CanSim_StepWrite(&boundary, 1u);
     CanSim_StepWriteRecord(hello, length);
 }
@@ -280,6 +285,15 @@ static CanSim_StepRxKindType CanSim_StepReceive(CanSim_StepRxType* asked)
     return kind;
 }
 
+static void CanSim_StepStartTimer(uint32 ticks)
+{
+    CANSIM_STEP_TIMER_CTRL   = 0u;
+    CANSIM_STEP_TIMER_INT    = 1u;
+    CANSIM_STEP_TIMER_RELOAD = 0u;
+    CANSIM_STEP_TIMER_VALUE  = ticks;
+    CANSIM_STEP_TIMER_CTRL   = CANSIM_STEP_TIMER_ENABLE | CANSIM_STEP_TIMER_IRQ_EN;
+}
+
 /* Lets the ECU run until CanSim_StepUntil: FALSE if that time has come. A Step
  * longer than the timer's range takes several turns of it. */
 static boolean CanSim_StepRun(void)
@@ -288,13 +302,9 @@ static boolean CanSim_StepRun(void)
     uint64  now  = CanSim_Ticks();
     if (CanSim_StepUntil > now)
     {
-        uint64 left              = CanSim_StepUntil - now;
-        CANSIM_STEP_TIMER_CTRL   = 0u;
-        CANSIM_STEP_TIMER_INT    = 1u;
-        CANSIM_STEP_TIMER_RELOAD = 0u;
-        CANSIM_STEP_TIMER_VALUE  = (left > 0xFFFFFFFFu) ? 0xFFFFFFFFu : (uint32)left;
-        CANSIM_STEP_TIMER_CTRL   = CANSIM_STEP_TIMER_ENABLE | CANSIM_STEP_TIMER_IRQ_EN;
-        runs                     = TRUE;
+        uint64 left = CanSim_StepUntil - now;
+        CanSim_StepStartTimer((left > 0xFFFFFFFFu) ? 0xFFFFFFFFu : (uint32)left);
+        runs = TRUE;
     }
     return runs;
 }
@@ -307,8 +317,11 @@ static void CanSim_ReceiveFrame(const CanSim_RxFrameType* frame)
     (void)CanSim_Receive(id, frame->data, frame->length);
 }
 
-/* Between two Steps: does what the clock side asks, until it says to run. */
-static void CanSim_StepWait(void)
+/* Between two Steps: does what the clock side asks, until it says to run.
+ * Receiving many frames takes longer than an OS tick, and the OS's timer keeps
+ * only one tick waiting: with canPause (in the step timer's interrupt), other
+ * interrupts that wait run between two frames, or the OS would lose time. */
+static void CanSim_StepWait(boolean canPause)
 {
     boolean runs = FALSE;
     while (runs == FALSE)
@@ -317,7 +330,7 @@ static void CanSim_StepWait(void)
         CanSim_StepRxKindType kind = CanSim_StepReceive(&asked);
         if (kind == CANSIM_STEP_RX_HELLO_REQUEST)
         {
-            CanSim_StepSendHello();
+            CanSim_StepSendHello(asked.token);
         }
         else if (kind == CANSIM_STEP_RX_FRAME)
         {
@@ -325,11 +338,18 @@ static void CanSim_StepWait(void)
             {
                 CanSim_ReceiveFrame(&asked.frame);
             }
+            if ((canPause == TRUE) && ((CANSIM_ICSR & CANSIM_ICSR_VECTPENDING) != 0u))
+            {
+                CanSim_StepReceiving = TRUE;
+                CanSim_StepStartTimer(CANSIM_STEP_PAUSE);
+                break;
+            }
         }
         else
         {
             /* Rounded up: the Step never ends before its time. */
-            CanSim_StepUntil = asked.until_ns / CANSIM_NS_P_TICK;
+            CanSim_StepReceiving = FALSE;
+            CanSim_StepUntil     = asked.until_ns / CANSIM_NS_P_TICK;
             CanSim_StepUntil += ((asked.until_ns % CANSIM_NS_P_TICK) != 0u) ? 1u : 0u;
             runs = CanSim_StepRun();
             if (runs == FALSE)
@@ -411,8 +431,9 @@ static void CanSim_ChannelInit(void)
     ResumeAllInterrupts();
     if (CanSim_Stepped == TRUE)
     {
-        CanSim_StepSendHello();
-        CanSim_StepWait();
+        CanSim_StepSendHello(0u);
+        CanSim_StepReceiving = FALSE;
+        CanSim_StepWait(FALSE);
     }
     else
     {
@@ -603,9 +624,20 @@ void Can_CAN0_TxInterrupt(void)
 void Can_StepInterrupt(void)
 {
     CANSIM_STEP_TIMER_INT = 1u;
-    if ((CanSim_Stepped == TRUE) && (CanSim_StepRun() == FALSE))
+    if (CanSim_Stepped == TRUE)
     {
-        CanSim_StepSendDone();
-        CanSim_StepWait();
+        if (CanSim_StepReceiving == TRUE)
+        {
+            CanSim_StepWait(TRUE);
+        }
+        else if (CanSim_StepRun() == FALSE)
+        {
+            CanSim_StepSendDone();
+            CanSim_StepWait(TRUE);
+        }
+        else
+        {
+            /* a Step longer than the timer's range goes on */
+        }
     }
 }
