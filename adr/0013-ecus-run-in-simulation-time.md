@@ -12,11 +12,11 @@ The Network Simulator's side is its adr/0007.
 
 ## Decisions
 
-- **The step protocol.** The program that drives an ECU tells it "here are your Frames, run until time T"; the ECU answers "done, here are mine". This repository owns the protocol (`spec/`), as it does the Bus Channel's, and nothing in it depends on the Network Simulator: whoever speaks it owns the clock. That is the Network Simulator today, and can be SIL Kit's shared clock without it (#135).
+- **The step protocol.** The program that drives an ECU tells it "here are your Frames, run until time T"; the ECU answers "done, here are mine". This repository owns the protocol (`spec/step-protocol.md`), as it does the Bus Channel's, and nothing in it depends on the Network Simulator: whoever speaks it owns the clock. That is the Network Simulator today, and can be SIL Kit's shared clock without it (#135).
 - **The ECU stops its own clock.** At the end of a step, the Target's simulated CAN driver reads the next message from a pipe on the host, through Arm semihosting. The emulator is stopped until that read returns, and its clock with it. This works on an unmodified QEMU. A timer interrupt ends the step, so a step ends a few µs late, and later still when the ECU has interrupts disabled; the ECU reports the time at which it really stopped, and the next step ends at its own T.
 - **Frames travel in the step messages**, all buses of an ECU in one exchange, and not on the Bus Channel's socket: bytes on the socket are sometimes not there yet when the step ends. Each Frame keeps the time at which the ECU sent it.
 - **One build.** The same ELF runs in simulation time or as today; how it is started decides.
-- **A fixed CPU speed**: `-icount shift=N,sleep=off`, not `shift=auto`, which follows the computer's speed. N is chosen when this is built (the prototype used 4 to 6, about 62 to 16 million instructions per second).
+- **A fixed CPU speed**: `-icount shift=N,sleep=off`, not `shift=auto`, which follows the computer's speed. N is 5 on `mps2-an386`, about 31 million instructions per second.
 - **The idle task keeps running.** Letting it wait for an interrupt (`wfi`) makes runs faster, but then QEMU moves the clock itself, and on a busy computer some steps ended up to 3 µs off.
 - **No timeout.** An ECU that waits for its next step waits for ever, so a breakpoint anywhere stops everything and loses nothing. The driving program can end, and another can take over.
 - **The step size belongs to the driving program**: the protocol only says "run until T".

@@ -149,7 +149,7 @@ def test_can_controllers_with_interrupts_get_category_2_isrs():
     assert_eq(ctx["isr2_priority_max"], 4)
 
 def test_polled_can_controllers_get_no_isr():
-    a_target()
+    a_target(step_timer_irq = "STEP", step_timer_isr_priority = 3)
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
     implements(network = NET, ecu = "Door", buses = {"Body": "CAN0"})
     assert_eq([i["name"] for i in _context()["isrs"]], ["Os_SysTimerIsr_Core0"])
@@ -231,3 +231,14 @@ def test_stack_size_autostart_and_fpu_reach_the_config():
         ("Os_IdleTask_Core0", 256, True, "OS_ALL_APPMODE"),
     ])
     assert_eq(ctx["fpu"], True)
+
+def test_a_step_timer_gets_one_isr_for_all_controllers():
+    a_target(step_timer_irq = "STEP", step_timer_isr_priority = 5)
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 3)
+    can_controller(name = "CAN1", id = 1, transmit_object = 2, receive_object = 3, rx_irq = "RX1", tx_irq = "TX1", isr_priority = 3)
+    implements(network = NET, ecu = "Door", buses = {"Body": "CAN0", "Chassis": "CAN1"})
+    ctx = _context()
+    assert_eq([i["name"] for i in ctx["isrs"]][3:], ["Can_CAN1_Rx", "Can_CAN1_Tx", "Can_Step"])
+    step = ctx["isrs"][-1]
+    assert_eq((step["source"], step["priority"], step["handler"]), ("STEP", 5, "Can_StepInterrupt"))
+    assert_eq(ctx["isr2_priority_max"], 5)

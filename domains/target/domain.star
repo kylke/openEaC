@@ -9,12 +9,18 @@ def target(
         system_timer_isr_priority: int,
         system_timer_cycles_max: int,
         isr_priority_max: int,
-        fpu: bool = False):
+        fpu: bool = False,
+        step_timer_irq: str | None = None,
+        step_timer_isr_priority: int | None = None):
     """The board: system timer interrupt source (a Port symbol) and clock, the
     logical priority of its ISR (1 lowest), and whether C code uses the FPU.
     system_timer_cycles_max: the most timer cycles one OS tick can last (the
     timer's reload register). isr_priority_max: the highest logical priority a
-    category-2 ISR can have (the Port masks them all below the CPU's top level)."""
+    category-2 ISR can have (the Port masks them all below the CPU's top level).
+    step_timer_irq, step_timer_isr_priority: the interrupt of the timer that ends a
+    Step of Simulation time (adr/0013), for a Target whose CAN driver has the step
+    protocol: the Os Module then installs a category-2 ISR that calls the driver's
+    Can_StepInterrupt()."""
     declare(
         "target",
         system_timer_irq = system_timer_irq,
@@ -23,6 +29,8 @@ def target(
         system_timer_cycles_max = system_timer_cycles_max,
         isr_priority_max = isr_priority_max,
         fpu = fpu,
+        step_timer_irq = step_timer_irq,
+        step_timer_isr_priority = step_timer_isr_priority,
     )
 
 def can_controller(

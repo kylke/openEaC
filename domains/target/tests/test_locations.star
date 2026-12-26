@@ -89,3 +89,18 @@ def test_a_high_controller_isr_priority_points_at_its_controller():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 16)  # line 89
     assert_fails(validate, "can_controller `CAN0`: isr_priority must be at most 15 (isr_priority_max), got 16")
     assert_fails(validate, "test_locations.star:89:")
+
+def test_a_step_timer_given_in_part_points_at_its_target():
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 1000, system_timer_isr_priority = 2, system_timer_cycles_max = 16, isr_priority_max = 15, step_timer_irq = "STEP")  # line 94
+    assert_fails(validate, "step_timer_irq and step_timer_isr_priority go together")
+    assert_fails(validate, "test_locations.star:94:")
+
+def test_a_low_step_timer_isr_priority_points_at_its_target():
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 1000, system_timer_isr_priority = 2, system_timer_cycles_max = 16, isr_priority_max = 15, step_timer_irq = "STEP", step_timer_isr_priority = 0)  # line 99
+    assert_fails(validate, "step_timer_isr_priority must be 1 to 15 (isr_priority_max), got 0")
+    assert_fails(validate, "test_locations.star:99:")
+
+def test_a_high_step_timer_isr_priority_points_at_its_target():
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 1000, system_timer_isr_priority = 2, system_timer_cycles_max = 16, isr_priority_max = 15, step_timer_irq = "STEP", step_timer_isr_priority = 16)  # line 104
+    assert_fails(validate, "step_timer_isr_priority must be 1 to 15 (isr_priority_max), got 16")
+    assert_fails(validate, "test_locations.star:104:")

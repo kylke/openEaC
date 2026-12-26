@@ -23,8 +23,10 @@ def can_isrs(objects):
     """Category-2 ISRs of the CAN controllers the Application's ECU is connected to
     (implements(buses)), for a driver with interrupts (can_controller(rx_irq, ...))
     compiled with CanIf: each calls Can_<controller>_RxInterrupt() or _TxInterrupt().
+    With them, the ISR of the timer that ends a Step (target(step_timer_irq),
+    adr/0013), one for all controllers: it calls Can_StepInterrupt().
     None in a Module Test: it has no bus, and the Target's driver is not linked.
-    objects: reads implements and can_controller."""
+    objects: reads implements, can_controller and target."""
     roles = objects.implements
     if not roles or "CanIf" not in modules() or module_test():
         return []
@@ -43,5 +45,15 @@ def can_isrs(objects):
                 priority = c.isr_priority,
                 counter = None,
                 handler = "Can_%s_%sInterrupt" % (c.name, direction),
+            ))
+    for t in objects.target[:1]:
+        if isrs and t.step_timer_irq != None:
+            isrs.append(struct(
+                name = "Can_Step",
+                body = "Os_Isr_Can_Step",
+                source = t.step_timer_irq,
+                priority = t.step_timer_isr_priority,
+                counter = None,
+                handler = "Can_StepInterrupt",
             ))
     return isrs

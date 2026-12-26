@@ -34,6 +34,15 @@ def _isr_priorities(objects):
 
 rule(name = "timer-isr-priority-range", reads = ["target"], check = _isr_priorities)
 
+def _step_timer(objects):
+    for t in objects.target:
+        if (t.step_timer_irq == None) != (t.step_timer_isr_priority == None):
+            error(t, "step_timer_irq and step_timer_isr_priority go together")
+        elif t.step_timer_irq != None and (t.step_timer_isr_priority < 1 or t.step_timer_isr_priority > t.isr_priority_max):
+            error(t, "step_timer_isr_priority must be 1 to %d (isr_priority_max), got %d" % (t.isr_priority_max, t.step_timer_isr_priority))
+
+rule(name = "step-timer", reads = ["target"], check = _step_timer)
+
 def _controller_names(objects):
     seen = {}
     for c in objects.can_controller:

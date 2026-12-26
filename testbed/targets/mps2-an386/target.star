@@ -11,6 +11,10 @@ target(
     # the Port masks category-2 ISRs with BASEPRI, which cannot mask the top level.
     isr_priority_max = 15,
     fpu = False,  # C code is built soft-float
+    # CMSDK TIMER0 ends a Step of Simulation time (adr/0013, mcal/README.md), at the
+    # CAN controller's priority: the driver's interrupts never interrupt each other.
+    step_timer_irq = "OS_ISR_TIMER0_ADDR",
+    step_timer_isr_priority = 3,
 )
 
 # The simulated CAN controller (mcal/CanSim, Can.h): one controller, its bus a Bus
