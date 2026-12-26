@@ -214,6 +214,18 @@ _Avoid_: residual bus, restbus, peer
 The ECU's own clock, carried by each Frame it sends (`time_us`); the only time in which its periods and timeouts are judged.
 _Avoid_: timestamp, arrival time, host time
 
+**Simulation time**:
+The one clock shared by the ECUs of a Simulation and everything around them, which moves on only when every ECU has finished its Step.
+_Avoid_: virtual time, bus time, lockstep
+
+**Step**:
+The stretch of Simulation time an ECU runs before it stops, hands over the Frames it sent and waits for the next one.
+_Avoid_: tick, cycle, slice
+
+**Step protocol**:
+The messages between an ECU and the program that drives its Simulation time: Frames in and "run until", "done" and Frames out.
+_Avoid_: lockstep protocol, sync protocol
+
 **Trace**:
 The Frames seen on a Bus Channel in order, both those the ECU under test sends and those the Rest of Bus sends, each decoded into its Signals.
 _Avoid_: log, dump, capture
