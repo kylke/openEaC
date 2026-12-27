@@ -125,10 +125,12 @@ unsafe extern "C" fn on_frame(context: *mut c_void, _controller: Handle, event: 
         true => &[],
         false => std::slice::from_raw_parts(frame.data.data, frame.data.size),
     };
-    if frame.flags & (FLAG_REMOTE | FLAG_FD | FLAG_XL) != 0 || data.len() > MAX_LENGTH {
+    let extended = frame.flags & FLAG_EXTENDED != 0;
+    let last_id = if extended { 0x1FFF_FFFF } else { 0x7FF };
+    if frame.flags & (FLAG_REMOTE | FLAG_FD | FLAG_XL) != 0 || data.len() > MAX_LENGTH || frame.id > last_id {
         return tell(context, Event::NotClassic(frame.id));
     }
-    let frame = Frame { id: frame.id, extended: frame.flags & FLAG_EXTENDED != 0, data: data.to_vec() };
+    let frame = Frame { id: frame.id, extended, data: data.to_vec() };
     // one sent before the run has a time before 0
     let time_ns = u64::try_from((*event).timestamp as i64).unwrap_or(0);
     tell(context, Event::Frame(Received { time_ns, bus, frame }));

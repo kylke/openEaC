@@ -45,7 +45,7 @@ The other tool uses the same registry, the CAN network `CAN1` and SIL Kit's virt
 
 | Option | |
 |---|---|
-| `--manifest FILE` | The ECU's [ECU Manifest](https://github.com/kylke/openEaC_netSim/blob/main/spec/ecu-manifest.md), of which the adapter reads the name, the command, the buses and the pipes. |
+| `--manifest FILE` | The ECU's [ECU Manifest](https://github.com/kylke/openEaC_netSim/blob/main/spec/ecu-manifest.md), of which the adapter reads the name, the command, the buses and the pipes. It checks only these; netsim checks the whole format. |
 | `--bus BUS=NAME` | A bus's name on SIL Kit, when it is another. Repeat it for several. All the ECU's buses are joined. |
 | `--registry URI` | Default `silkit://localhost:8500`. |
 | `--name NAME` | The ECU's name on SIL Kit. Default: the manifest's. |
@@ -56,7 +56,7 @@ The console goes to stdout, the adapter's notes to stderr.
 
 ## The clock
 
-The ECU runs one Step at a time, each when SIL Kit grants it. A Frame reaches the other side in the Step after the one it was sent in. Frames of several programs are given to the ECU in the order of the time sent, then of the buses in the manifest, then of the ids (11-bit ids first). So two runs are the same, if the other tools do the same each time.
+The ECU runs one Step at a time, each when SIL Kit grants it. A Frame reaches the other side in the first Step that begins after it was sent: with Steps of the same size, the one after. Frames of several programs are given to the ECU in the order of the time sent, then of the buses in the manifest, then of the ids (11-bit ids first). So two runs are the same, if the other tools do the same each time.
 
 | The run ends | Exit status |
 |---|---|
@@ -70,7 +70,7 @@ An ECU that resets itself goes on, with a note.
 
 - **Rest of Bus and Trace:** none. netsim can join the same buses for them, as one more tool.
 - **Tools without SIL Kit's virtual time** are not supported: the run does not wait for them.
-- **Classic CAN data Frames only.** Others are dropped; the first one is noted.
+- **Classic CAN data Frames only.** Others, and those with an id out of range, are dropped; the first one is noted.
 - **An ECU that already runs** cannot be joined. To debug one, use netsim's `--attach`.
 - **Killing the adapter with `SIGKILL`** leaves its ECU standing still: end that with `SIGKILL` too.
 

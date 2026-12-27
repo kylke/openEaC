@@ -6,7 +6,7 @@
 //! (ecu.py), and in one test openEaC's Door, when it is built.
 
 use std::io::Read;
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
@@ -50,10 +50,14 @@ impl Folder {
     fn ecu(&self, name: &str, mode: &str) -> PathBuf {
         let path = self.0.join(format!("{name}.ecu.json"));
         let script = format!("{HERE}/tests/ecu.py");
+        let mut channels = vec![serde_json::json!({"bus": "Body", "kind": "can", "controller": 0})];
+        if mode == "many" {
+            channels.push(serde_json::json!({"bus": "Chassis", "kind": "can", "controller": 1}));
+        }
         let manifest = serde_json::json!({
             "format": "netsim-ecu/2", "application": name, "ecu": name,
             "command": ["python3", script, name, mode],
-            "channels": [{"bus": "Body", "kind": "can", "controller": 0}],
+            "channels": channels,
             "step": {"in": format!("{name}.in"), "out": format!("{name}.out")},
         });
         std::fs::write(&path, manifest.to_string()).unwrap();
@@ -67,7 +71,7 @@ impl Drop for Folder {
     }
 }
 
-/// A program of the test, killed at its end. What it prints goes to files, so
+/// A program of the test, ended with it. What it prints goes to files, so
 /// that nothing has to read it meanwhile.
 struct Program {
     child: Child,
@@ -96,15 +100,23 @@ impl Program {
         self.child.wait().unwrap().code().unwrap_or(-1)
     }
 
-    /// As Ctrl-C.
-    fn interrupt(&self) {
+    fn signal(&self, name: &str) {
         let id = self.child.id().to_string();
-        assert!(Command::new("kill").args(["-INT", &id]).status().unwrap().success());
+        assert!(Command::new("kill").args(["-s", name, &id]).status().unwrap().success());
     }
 }
 
 impl Drop for Program {
     fn drop(&mut self) {
+        // SIGINT first, so that an adapter ends its ECU also when a test failed.
+        let running = |child: &mut Child| child.try_wait().is_ok_and(|status| status.is_none());
+        if running(&mut self.child) {
+            let _ = Command::new("kill").args(["-s", "INT", &self.child.id().to_string()]).status();
+        }
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while running(&mut self.child) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -125,7 +137,8 @@ impl Bench {
         let uri = format!("silkit://127.0.0.1:{port}");
         let mut command = Command::new(silkit.join("bin/sil-kit-registry"));
         let registry = Program::start(&folder, "registry", command.args(["--listen-uri", &uri]));
-        until("the registry listens", || TcpStream::connect(("127.0.0.1", port)).is_ok());
+        // its own word: another test may have the port for a moment
+        until("the registry listens", || registry.printed().contains("listening on"));
         Some(Bench { silkit, folder, uri, _registry: registry })
     }
 
@@ -136,10 +149,14 @@ impl Bench {
 
     /// The bus `Body` is `CAN1` on SIL Kit.
     fn adapter(&self, name: &str, manifest: &Path) -> Program {
+        self.adapter_with(name, manifest, &[])
+    }
+
+    fn adapter_with(&self, name: &str, manifest: &Path, options: &[&str]) -> Program {
         let mut command = Command::new(ADAPTER);
         command.arg("--manifest").arg(manifest).args(["--registry", &self.uri, "--name", name, "--bus", "Body=CAN1"]);
         command.arg("--library").arg(self.silkit.join("lib/libSilKit.so"));
-        Program::start(&self.folder, name, &mut command)
+        Program::start(&self.folder, name, command.args(options))
     }
 
     fn tool(&self, name: &str, steps: u32, id: &str, period: u32) -> Program {
@@ -197,6 +214,35 @@ fn no_frame_is_lost_and_nobody_runs_ahead() {
     assert_eq!(runs[0], runs[1]);
 }
 
+/// Two buses, Steps of 5 ms, ids of 11 and 29 bits, and more Frames in a Step
+/// than a pipe holds.
+#[test]
+fn many_frames_on_two_buses() {
+    const STEPS: usize = 8;
+    let Some(bench) = Bench::new("many") else { return };
+    let _controller = bench.controller(&["Door", "Seat"]);
+    let adapter = |name: &str, manifest: PathBuf| bench.adapter_with(name, &manifest, &["--step-size", "5"]);
+    let mut door = adapter("Door", bench.folder.ecu("door", "many"));
+    let mut seat = adapter("Seat", bench.folder.ecu("seat", "many"));
+    until("some Steps", || [&door, &seat].iter().all(|ecu| ecu.printed().lines().count() > STEPS));
+    door.signal("INT");
+    assert_eq!((door.status(), seat.status()), (0, 0), "{}", door.notes());
+
+    let mut frames = String::new();
+    for (controller, extended) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        for i in (0..5000).filter(|i| (i % 2, i / 2 % 2) == (controller, extended)) {
+            frames += &format!(" {controller}:123{}:{i}", ["", "x"][extended]);
+        }
+    }
+    for ecu in [&door, &seat] {
+        let console = ecu.printed();
+        for (step, line) in console.lines().take(STEPS).enumerate() {
+            let expected = format!("{}{}", 5 * (step + 1), if step == 0 { "" } else { &frames });
+            assert!(line == expected, "Step {step}: {line}");
+        }
+    }
+}
+
 /// openEaC's Door and a Bcm that commands it for 0.5 s, twice.
 #[test]
 fn the_door_runs_without_netsim() {
@@ -252,6 +298,7 @@ fn an_ecu_that_starts_again_goes_on() {
     let steps: Vec<&str> = console.lines().collect();
     // its clock began again at 2 us
     assert_eq!(steps[99..102], ["100 200:98", "1.002 200:99", "2.002 200:100"]);
+    assert_eq!(steps[149..151], ["50.002 200:148", "1.002 200:149"]);
 }
 
 #[test]
@@ -267,15 +314,52 @@ fn a_tool_that_is_killed_ends_the_run() {
 }
 
 #[test]
-fn ctrl_c_ends_the_run_for_all() {
-    let Some(bench) = Bench::new("ctrl-c") else { return };
+fn a_signal_ends_the_run_for_all() {
+    for signal in ["INT", "TERM", "HUP"] {
+        let Some(bench) = Bench::new(signal) else { return };
+        let _controller = bench.controller(&["Door", "Bcm"]);
+        let mut door = bench.adapter("Door", &bench.folder.ecu("door", "run"));
+        let mut bcm = bench.tool("Bcm", 0, "200", 1);
+        until("the run has begun", || door.printed().lines().count() > 10);
+        door.signal(signal);
+        assert_eq!((door.status(), bcm.status()), (0, 0), "{signal}: {}", door.notes());
+        assert!(bcm.printed().ends_with("ended\n"));
+    }
+}
+
+/// So that they close with the adapter, however it ends.
+#[test]
+fn the_ecu_does_not_hold_sil_kits_connections() {
+    let Some(bench) = Bench::new("sockets") else { return };
+    let door = bench.adapter("Door", &bench.folder.ecu("door", "run"));
+    until("the adapter waits for the start", || door.notes().contains("waiting for"));
+    let id = door.child.id();
+    let ecu = std::fs::read_to_string(format!("/proc/{id}/task/{id}/children")).unwrap();
+    let open = std::fs::read_dir(format!("/proc/{}/fd", ecu.trim())).unwrap();
+    let open: Vec<_> = open.filter_map(|fd| std::fs::read_link(fd.unwrap().path()).ok()).collect();
+    assert!(!open.is_empty() && !open.iter().any(|file| file.to_string_lossy().starts_with("socket:")), "{open:?}");
+}
+
+#[test]
+fn a_frame_with_an_id_out_of_range_is_dropped() {
+    let Some(bench) = Bench::new("range") else { return };
     let _controller = bench.controller(&["Door", "Bcm"]);
     let mut door = bench.adapter("Door", &bench.folder.ecu("door", "run"));
-    let mut bcm = bench.tool("Bcm", 0, "200", 1);
-    until("the run has begun", || door.printed().lines().count() > 10);
-    door.interrupt();
-    assert_eq!((door.status(), bcm.status()), (0, 0), "{}", door.notes());
-    assert!(bcm.printed().ends_with("ended\n"));
+    let mut bcm = bench.tool("Bcm", 20, "80000123", 1);
+    assert_eq!((bcm.status(), door.status()), (0, 0));
+    assert!(door.notes().contains("dropped the Frame 80000123"), "{}", door.notes());
+    assert!(!door.printed().contains(':'), "{}", door.printed());
+}
+
+#[test]
+fn one_ecu_has_one_adapter() {
+    let Some(bench) = Bench::new("twin") else { return };
+    let manifest = bench.folder.ecu("door", "run");
+    let door = bench.adapter("Door", &manifest);
+    until("the adapter waits for the start", || door.notes().contains("waiting for"));
+    let mut twin = bench.adapter("Twin", &manifest);
+    assert_eq!(twin.status(), 1);
+    assert!(twin.notes().contains("another program drives this ECU"), "{}", twin.notes());
 }
 
 #[test]
@@ -285,7 +369,7 @@ fn the_start_waits_for_all_and_says_so() {
     let command = format!("sil-kit-system-controller --connect-uri {} Door ", bench.uri);
     until("the note", || door.notes().contains(&command));
     assert_eq!(door.printed(), ""); // the ECU stands still
-    door.interrupt();
+    door.signal("INT");
     assert_eq!(door.status(), 0);
 }
 

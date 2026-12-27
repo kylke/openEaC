@@ -13,6 +13,7 @@ mod silkit;
 mod step;
 
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
@@ -105,9 +106,11 @@ impl Adapter {
         let name = options.name.as_deref().unwrap_or(&manifest.ecu);
         let buses = options.names_of(&manifest.buses)?;
         let library = options.library.as_deref();
+        // Before SIL Kit: a command started later would hold its connections, and
+        // so keep them open when the adapter is killed.
+        let ecu = Ecu::start(&manifest, sender.clone())?;
         let silkit = SilKit::join(library, &options.registry, name, &buses, options.step_ns, &sender)?;
         note(&format!("SIL Kit {}: joined {} as {name}, on {}", silkit.version(), options.registry, buses.join(", ")));
-        let ecu = Ecu::start(&manifest, sender)?;
         Ok(Adapter {
             options,
             manifest,
@@ -170,7 +173,9 @@ impl Adapter {
             Event::Frame(frame) => self.frames.push(frame),
             Event::NotClassic(id) => {
                 if !std::mem::replace(&mut self.dropped, true) {
-                    note(&format!("dropped the Frame {id:x}, as all that are not classic CAN data frames"));
+                    note(&format!(
+                        "dropped the Frame {id:x}, as all that are not classic CAN data frames with a valid id"
+                    ));
                 }
             }
             Event::Joined(name) => {
@@ -304,7 +309,8 @@ impl Adapter {
 }
 
 fn note(text: &str) {
-    eprintln!("silkit-adapter: {text}");
+    // Not eprintln!, which panics when nobody reads the notes any more.
+    let _ = writeln!(std::io::stderr(), "silkit-adapter: {text}");
 }
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -344,6 +350,7 @@ fn main() -> ExitCode {
     let adapter = Manifest::load(&options.manifest).and_then(|manifest| Adapter::new(options, manifest));
     let end = match adapter {
         Ok(mut adapter) => adapter.run(),
+        Err(_) if interrupted() => End::Stopped,
         Err(why) => End::Failed(why),
     };
     match end {

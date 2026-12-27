@@ -2,15 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """An ECU of the step protocol without an emulator, for adapter.rs.
 
-    ecu.py <pipes> run|crash|restart|refuse
+    ecu.py <pipes> run|crash|restart|refuse|many
 
 In each Step it prints "<until ms> <id>:<step in its data> ..." for the Frames it
 got, and sends the Frame 0x120 with the number of the Step. In its Step 100 it
-crashes, or starts again."""
+crashes, or starts again; it starts again in its Step 150 too.
+With `many` it is on two buses, sends MANY Frames in each Step, with the same id
+in 11 and in 29 bits, and prints them as "<controller>:<id>[x]:<number>"."""""
 import os
 import struct
 import sys
 
+MANY = 5000  # more than a pipe holds
 pipes, mode = sys.argv[1:]
 if mode == "refuse":
     sys.exit("already runs")
@@ -39,15 +42,16 @@ def records():
 
 
 def hello(time_ns, token):
-    send(struct.pack("<BBIQI", 0, 1, 1, time_ns, token))
+    send(struct.pack("<BBIQI", 0, 1, 3 if mode == "many" else 1, time_ns, token))
 
 
 hello(2000, 0)
 step, got = 0, []
 for record in records():
     if record[0] == 1:
-        (can_id,) = struct.unpack_from("<I", record, 3)
-        got.append(f"{can_id:x}:{int.from_bytes(record[14:16], 'little')}")
+        controller, _, can_id, extended = struct.unpack_from("<BBIB", record, 1)
+        number = int.from_bytes(record[14:16], "little")
+        got.append(f"{controller}:{can_id:x}{'x' * extended}:{number}" if mode == "many" else f"{can_id:x}:{number}")
     elif record[0] == 2:
         hello(0, *struct.unpack("<I", record[1:]))
     elif record[0] == 3:
@@ -56,8 +60,12 @@ for record in records():
         step, got = step + 1, []
         if step == 100 and mode == "crash":
             sys.exit(3)
-        if step == 100 and mode == "restart":
+        if step in (100, 150) and mode == "restart":
             hello(2000, 0)
             continue
-        send(struct.pack("<BBBIBBI", 1, 0, 1, 0x120, 0, 3, 0) + struct.pack("<BH", 2, step - 1))
+        if mode == "many":
+            for i in range(MANY):
+                send(struct.pack("<BBBIBBIBH", 1, i % 2, 1, 0x123, i // 2 % 2, 3, 0, 2, i))
+        else:
+            send(struct.pack("<BBBIBBIBH", 1, 0, 1, 0x120, 0, 3, 0, 2, step - 1))
         send(struct.pack("<BQ", 4, until_ns + 40))

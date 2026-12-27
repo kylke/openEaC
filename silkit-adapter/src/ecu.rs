@@ -170,10 +170,6 @@ impl Ecu {
 
     /// SIGTERM, then SIGKILL after 10 s.
     pub fn stop(&mut self) {
-        // SAFETY: kill(2) takes plain integers. The child is not reaped yet, so the id is its own.
-        if self.ended().is_none() {
-            unsafe { kill(self.child.id() as i32, SIGTERM) };
-        }
         let deadline = Instant::now() + STOP_GRACE;
         while self.ended().is_none() {
             if Instant::now() > deadline {
@@ -181,9 +177,11 @@ impl Ecu {
                 let _ = self.child.wait();
                 return;
             }
+            // Again each time: a container that is still starting loses the signal.
+            // SAFETY: kill(2) takes plain integers. The child is not reaped yet, so the id is its own.
+            unsafe { kill(self.child.id() as i32, SIGTERM) };
             // An emulator that stands still at its pipe sees the signal only
-            // when something comes; again each time: a signal takes a while to
-            // reach one in a container.
+            // when something comes.
             let _ = OpenOptions::new()
                 .write(true)
                 .custom_flags(O_NONBLOCK)
