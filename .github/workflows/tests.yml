@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every test on every pull request and push to main, in the dev container: the
+# reference run (adr/0011), with the command of the README. tools/dev builds the
+# image each time, so the run also shows that the Containerfile still builds.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mps2-an386:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out openEaC with its submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Build the dev image
+        run: tools/dev true
+
+      - name: Build everything and run every test
+        working-directory: testbed
+        run: ../tools/dev cmake --workflow --preset mps2-an386
