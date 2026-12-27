@@ -18,9 +18,9 @@ def target(
     timer's reload register). isr_priority_max: the highest logical priority a
     category-2 ISR can have (the Port masks them all below the CPU's top level).
     step_timer_irq, step_timer_isr_priority: the interrupt of the timer that ends a
-    Step of Simulation time (adr/0013), for a Target whose CAN driver has the step
-    protocol, and may receive in it: the Os Module then installs a category-2 ISR that calls the driver's
-    Can_StepInterrupt()."""
+    Step of Simulation time (adr/0013), for a Target whose CAN driver speaks the
+    step protocol. The Os Module then installs a category-2 ISR that calls the
+    driver's Can_StepInterrupt(), in which the driver may also receive."""
     declare(
         "target",
         system_timer_irq = system_timer_irq,

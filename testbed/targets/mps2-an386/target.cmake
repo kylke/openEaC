@@ -3,10 +3,12 @@
 # Target: QEMU mps2-an386 (Arm MPS2 board, AN386 image, Cortex-M4, single core).
 #
 # A Target provides:
+#   eac::target_platform Platform_Types.h for the CPU, for the Common Module
 #   eac::target_os       OS adaptation for the Os Module: which Upstream Port, and the MCU Layer
 #   eac::target_runtime  startup, linker script, console and exit (Target.h)
 #   eac::target_can      CAN driver for the CanIf Module of an ECU Application: a simulated
 #                        controller on the step protocol (Can.h)
+#   EAC_TARGET_DESCRIPTION  the Target Description (target.star)
 #   EAC_TARGET_EMULATOR  command line that runs a Module Test's ELF when followed by -kernel <elf>
 #   EAC_TARGET_EMULATOR_TOOL  the variable holding the emulator program: what tests running it NEED
 #                        (eac_add_test(), cmake/Tools.cmake)

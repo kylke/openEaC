@@ -107,7 +107,7 @@ void ShutdownHook(StatusType Error)
     Target_Exit(1u);
 }
 
-/* What EcuM, CanSM and ComM will do: initialise, start the controller, start the I-PDU groups. */
+/* What EcuM, CanSM and ComM would do: initialise, start the controller, start the I-PDU groups. */
 TASK(TaskInit)
 {
     Det_Init(&Det_Config);

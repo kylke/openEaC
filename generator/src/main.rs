@@ -249,7 +249,7 @@ rule(name = "named", reads = ["thing"], check = _named)
         run(words.iter().map(|w| w.to_string()))
     }
 
-    /// Issue #60: asking for help is not an error.
+    /// Asking for help is not an error.
     #[test]
     fn help_prints_the_usage_and_succeeds() {
         for flag in ["--help", "-h"] {
@@ -258,7 +258,7 @@ rule(name = "named", reads = ["thing"], check = _named)
         assert!(error_of(run_with(&["frobnicate"])).contains("usage:"), "an unknown command stays an error");
     }
 
-    /// Issue #60: `test` refuses the options of `generate` instead of ignoring them.
+    /// `test` refuses the options of `generate` instead of ignoring them.
     #[test]
     fn test_refuses_the_options_of_generate() {
         let dir = TempDir::new();

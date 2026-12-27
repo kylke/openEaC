@@ -19,10 +19,11 @@ them from idea to running code fast.
   among them, and generates the Configs from it directly.
 - **Planned:** reading the files OEMs deliver networks in (DBC, LDF, ARXML) into this model.
 
+The words with a capital (Module, Config, Domain, ...) are defined in [GLOSSARY.md](GLOSSARY.md).
+
 ## Quick start
 
-Needs `git` and rootless `podman`. Everything else runs in a container. The Black-box Tests need the Network Simulator, the `tools/netsim` submodule ([openEaC_netSim](https://github.com/kylke/openEaC_netSim)). A clone made before the submodule was added gets it with `git submodule update --init tools/netsim`.
-On Windows, use WSL: install podman inside the WSL distribution, clone inside the WSL file system (for example `~/src`, not under `/mnt/c`: named pipes, through which an ECU Application is driven, do not work on the Windows drive, and builds there are slow), and run `tools/dev` from a WSL shell.
+You need Linux, `git` and rootless `podman`. Everything else runs in a container.
 
 ```
 git clone --recurse-submodules https://github.com/kylke/openEaC.git
@@ -30,65 +31,93 @@ cd openEaC/testbed
 ../tools/dev cmake --workflow --preset mps2-an386
 ```
 
-The first run builds the dev image (Fedora, QEMU, xPack Arm GNU toolchain, Rust), the Config
-Generator and the Black-box Tests. Expected end of output: `100% tests passed`.
+This builds everything and runs every test. The first run also builds the dev image (Fedora, QEMU,
+Arm GNU toolchain, Rust). Expected near the end of the output: `100% tests passed`.
 
-### Without Podman: Host Run
+- **Cloned without `--recurse-submodules`?** Run `git submodule update --init`.
+- **On Windows**, use WSL 2. Install podman inside the WSL distribution, clone inside the WSL file
+  system (for example `~/src`, not under `/mnt/c`, where builds are slow and the named pipes that
+  drive an ECU Application do not work), and run `tools/dev` from a WSL shell.
+- **Without podman**, see [Host Run](#without-podman-host-run).
 
-The Test Bed also builds and tests with the tools installed on the host (Linux or WSL 2), without the container: best effort, since only a run in the container counts as the reference ([adr/0011](adr/0011-host-runs-are-best-effort.md)). Install:
+After a build, still in `testbed/`:
 
-| Tool | Version in the container | Needed for |
-|------|--------------------------|------------|
-| Arm GNU toolchain `arm-none-eabi-gcc` | `XPACK_GCC_VERSION` in `tools/container/Containerfile`: unpack the same [xPack release](https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases) and add its `bin/` to `PATH` | building (required) |
-| CMake 3.25+, Ninja, Python 3.11+ | any recent | building (required) |
-| Rust 1.95+ (`cargo`) | Fedora's | building (required): the Config Generator and the Black-box Tests |
-| `qemu-system-arm` (Debian/Ubuntu: `qemu-system-arm`, Fedora: `qemu-system-arm-core`) | `QEMU_VERSION` | Module Tests, Black-box Tests |
-| `clang-format`, exactly `CLANG_FORMAT_VERSION`: `pip install clang-format==<version>` | the same (pinned) | `c-formatted` |
+```
+../tools/dev ctest --preset module-tests -R os-full                    # one test
+../tools/dev cmake --build --preset mps2-an386 --target run-os-full    # one Module Test, its console on the terminal
+```
+
+[CLAUDE.md](CLAUDE.md) lists the other commands (debug with gdb, regenerate a Config) and says what
+each test proves.
+
+## The example ECU: the Door
+
+`testbed/apps/door/` is an ECU Application: a door ECU that talks to a body controller (the Bcm) over
+CAN. Its Config Source is `config.star`, its code `src/Door.c`, and its network comes from
+`testbed/networks/`. To see it on the bus, use the **Network Simulator**, `netsim`
+([openEaC_netSim](https://github.com/kylke/openEaC_netSim), here as the submodule `tools/netsim`). It
+starts the Door, plays the rest of the vehicle around it and prints every Frame, decoded.
+
+netsim runs on the host, not in the container. Install it with cargo (Rust 1.95+), then run it, both
+from the repository's root and with the Test Bed built:
+
+```
+cargo install --locked --path tools/netsim/rust/netsim
+netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --duration 10
+```
+
+This runs 10 s of simulation time, and prints the same Trace every time. `door.ecu.json` is the
+Door's **ECU Manifest**: which ECU it is, its network and how to start it. It starts the container
+build; `door.host.ecu.json` starts a Host Run's.
+
+netsim also has a GUI, and can save and replay a Simulation: see
+[its documentation](https://github.com/kylke/openEaC_netSim#documentation). The Black-box Tests do
+not need netsim installed: they build its library from the submodule.
+
+## Without podman: Host Run
+
+The Test Bed also builds and tests with the tools installed on the host (Linux or WSL 2). This is
+best effort: only a run in the container counts as the reference
+([adr/0011](adr/0011-host-runs-are-best-effort.md)). The versions of the container are the `ARG`s of
+`tools/container/Containerfile`. Install:
+
+| Tool | Version | Needed for |
+|------|---------|------------|
+| Arm GNU toolchain (`arm-none-eabi-gcc`) | `XPACK_GCC_VERSION`: unpack that [xPack release](https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases) and add its `bin/` to `PATH` | building (required) |
+| CMake, Ninja, Python | CMake 3.25+, Python 3.11+ | building (required) |
+| Rust (`cargo`) | 1.95+ | building (required): the Config Generator and the Black-box Tests |
+| `qemu-system-arm` (Fedora: `qemu-system-arm-core`) | `QEMU_VERSION` | the tests that run on the Target |
+| `clang-format` | exactly `CLANG_FORMAT_VERSION`: `pip install clang-format==<version>` | the test `c-formatted` |
 
 ```
 cd openEaC/testbed
 cmake --workflow --preset host-mps2-an386     # also host-module-tests, host-blackbox
 ```
 
-A missing build tool stops the configure. A missing test tool skips the tests that need it (ctest lists them as skipped, with the reason), and the configure warns for each version that differs from the container's; `c-formatted` is skipped with another clang-format version, which formats differently (`tools/check-format` refuses it too). The build goes to `testbed/build/host-mps2-an386` (the Config Generator to `build/host-generator`, at the repository's root), apart from the container's, and its `<app>-run` scripts run directly on the host.
+A missing build tool stops the configure. A missing test tool only skips the tests that need it, and
+ctest gives the reason. The configure warns about each version that differs from the container's;
+another version of clang-format skips `c-formatted`, because it formats differently. The build goes to
+`testbed/build/host-mps2-an386` and the Config Generator to `build/host-generator`, apart from the
+container's.
 
 ## Layout
 
 | Path | What |
 |------|------|
-| `generator/` | Config Generator (Rust): runs the Domains, validates the Config Source against the Rules of the Domains and Modules, runs the Module Generators and renders the Config |
+| `generator/` | Config Generator (Rust): validates the Config Source against the Rules and generates the Config |
 | `domains/` | Config Source built-ins and their Rules: `target`, `os`, `development`, `communication` |
-| `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Crc`, and Library Modules such as `Common`, `Arti`, `IStdLib`, `Bfx`, `E2E`): Upstream copies, docs, Module Generator with its Rules, CMake, Module Tests (`tests/`) |
-| `testbed/` | Test Bed: the CMake project, ECU Applications (`apps/`), networks (`networks/`: the OEM's Network Description (its Delivery) and the Contributors' Network Extensions), Targets (`targets/`), the Module Test Library, Black-box Tests (`blackbox/`) |
-| `spec/` | The protocol with tools outside this repository: the step protocol (`step-protocol.md`) |
-| `tools/` | Dev container, `tools/dev`, `tools/gather-upstream`, `tools/check-deliveries`, `tools/check-format`, the Network Simulator (`netsim/`, submodule) |
+| `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Crc`, and the Library Modules `Common`, `Arti`, `IStdLib`, `Bfx`, `E2E`): copies of the Upstream code and docs, Module Generator, Module Tests. A configured Module's `README.md` says which AUTOSAR features it supports |
+| `testbed/` | Test Bed, the CMake project: ECU Applications (`apps/`), networks (`networks/`), Targets (`targets/`), Black-box Tests (`blackbox/`) |
+| `spec/` | The step protocol, with which netsim drives an ECU Application |
+| `tools/` | The dev container (`tools/dev`), helper scripts, and netsim (submodule) |
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |
-| `GLOSSARY.md`, `adr/` | Vocabulary and decisions |
 
-## Network Simulator
+## More
 
-The Network Simulator (`netsim`) is in its own repository; the Black-box Tests use it as the `tools/netsim` submodule. It runs ECU Applications built here, one Step at a time through the step protocol, plays the Rest of Bus around them and prints the Trace. It is written in Rust and runs on the host: install it from the submodule with cargo (Rust 1.95+), or take a release binary of netsim; its README has the details. The Black-box Tests do not need it installed: they build its library, `netsim-core`, themselves.
-
-netsim names an ECU under test by its **ECU Manifest** (netsim's `spec/ecu-manifest.md`): the ECU it plays, its network, the command that starts it, which CAN controller is on which bus, and the pipes of the step protocol (`step`). Each ECU Application keeps them by hand next to its Config Source: `testbed/apps/door/door.ecu.json` for the container build, `door.host.ecu.json` for a Host Run. A new ECU Application needs its own, and a change to its `implements(buses)` or its Target's controllers needs them updated. For example, around the Door, once the Test Bed is built, from this repository's root:
-
-```
-cargo install --locked --path tools/netsim/rust/netsim                         # netsim on your PATH (once, and after moving tools/netsim)
-netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json                 # starts the Door in simulation time, plays the Bcm, prints the Trace
-netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --duration 10   # the same for 10 s of simulation time: the same Trace every time
-netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --attach        # the Door is already running (e.g. door-debug)
-```
-
-netsim starts the Door itself, through `tools/dev` for the container build. `--save door.sim.json` also saves the Simulation, which `netsim run door.sim.json` replays. Run netsim on the host, not inside the container.
-
-`netsim gui` serves a GUI on `127.0.0.1`: add ECUs under test by their manifests, start and stop the Simulation, watch its Trace and each ECU's console. netsim embeds the GUI's front end when it is compiled, and a clone does not hold it built: build it on the host, with Node 22 or later (the dev container has no Node), before installing netsim (a release binary holds it already):
-
-```
-(cd tools/netsim/gui && npm ci --ignore-scripts && npm run build)
-cargo install --locked --path tools/netsim/rust/netsim
-netsim gui --manifest testbed/apps/door/door.ecu.json
-```
-
-Moving `tools/netsim` to a newer commit needs both again. Without the front end, `netsim gui` serves a page that says how to build it.
+- [MAINTAIN.md](MAINTAIN.md): how to add a Module, a Domain, a Target or an ECU Application, and how to update a tool.
+- [CLAUDE.md](CLAUDE.md): all commands, every test, and the architecture in detail; written for AI assistants, useful to people too.
+- [GLOSSARY.md](GLOSSARY.md): the vocabulary.
+- [adr/](adr/): the decisions, and why.
 
 ## License
 
