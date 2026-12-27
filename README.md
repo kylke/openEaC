@@ -72,10 +72,10 @@ The Network Simulator (`netsim`) is in its own repository; the Black-box Tests u
 netsim names an ECU under test by its **ECU Manifest** (netsim's `spec/ecu-manifest.md`): the ECU it plays, its network, the command that starts it, which socket is on which bus, and how it runs in simulation time (`step`). Each ECU Application keeps them by hand next to its Config Source: `testbed/apps/door/door.ecu.json` for the container build, `door.host.ecu.json` for a Host Run. A new ECU Application needs its own, and a change to its `implements(buses)` or its Target's controllers needs them updated. For example, around the Door, once the Test Bed is built, from this repository's root:
 
 ```
-cargo install --locked --path tools/netsim/rust/netsim                    # netsim on your PATH (once, and after moving tools/netsim)
-netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json            # starts the Door, plays the Bcm, prints the Trace
-netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --simulation-time --duration 10   # the same in simulation time: repeatable, as fast as the computer can
-netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --attach   # the Door is already running (e.g. door-debug)
+cargo install --locked --path tools/netsim/rust/netsim                         # netsim on your PATH (once, and after moving tools/netsim)
+netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json                 # starts the Door in simulation time, plays the Bcm, prints the Trace
+netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --duration 10   # the same for 10 s of simulation time: the same Trace every time
+netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --attach --host-time   # the Door is already running, in host time (e.g. door-debug)
 ```
 
 netsim starts the Door itself, through `tools/dev` for the container build. `--save door.sim.json` also saves the Simulation, which `netsim run door.sim.json` replays. Run netsim on the host, not inside the container. It uses the socket's host path, which a Unix socket limits to 107 bytes: keep the checkout path short enough for `<checkout>/testbed/build/mps2-an386/apps/<app>/<app>.can<N>.sock`.
