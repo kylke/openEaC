@@ -114,7 +114,7 @@ Add the Module to an ECU Application (`testbed/apps/*`) when it changes what the
 
 `testbed/targets/<target>/` holds:
 - `target.cmake`: CPU flags, `eac::target_os` (Port and MCU Layer), `eac::target_can` (CAN driver), runtime and emulator (`eac_target_ecu_emulator()`: how an ECU Application is started, one Step at a time).
-- `target.star`: the Target Description, with `step_timer_irq` when its CAN driver runs in Simulation time.
+- `target.star`: the Target Description, with the `step_timer_irq` its CAN driver needs (Simulation time).
 - `mcal/`: drivers.
 - `tests/`: tests of the Target's own code.
 

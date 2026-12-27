@@ -45,7 +45,7 @@ def test_controller_names_are_unique():
 
 def test_controller_interrupts_go_together():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0")
-    assert_fails(validate, "can_controller `CAN0`: rx_irq, tx_irq and isr_priority go together")
+    assert_fails(validate, "can_controller `CAN0`: tx_irq and isr_priority go together, and rx_irq needs them")
 
 def test_controller_ids_are_unique():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1)
@@ -122,4 +122,4 @@ def test_a_controller_without_rx_irq_needs_a_step_timer():
 
 def test_a_controller_with_a_priority_needs_an_interrupt():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, isr_priority = 3)
-    assert_fails(validate, "can_controller `CAN0`: rx_irq, tx_irq and isr_priority go together")
+    assert_fails(validate, "can_controller `CAN0`: tx_irq and isr_priority go together, and rx_irq needs them")

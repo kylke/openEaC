@@ -87,7 +87,7 @@ def _controller_interrupts(objects):
     isr_priority_max = objects.target[0].isr_priority_max if objects.target else None
     for c in objects.can_controller:
         if (c.tx_irq == None) != (c.isr_priority == None) or (c.rx_irq != None and c.tx_irq == None):
-            error(c, "can_controller `%s`: rx_irq, tx_irq and isr_priority go together" % c.name)
+            error(c, "can_controller `%s`: tx_irq and isr_priority go together, and rx_irq needs them" % c.name)
         elif c.tx_irq != None and c.rx_irq == None and objects.target and objects.target[0].step_timer_irq == None:
             error(c, "can_controller `%s`: without rx_irq, it receives in the step timer's interrupt, and target() has no step_timer_irq" % c.name)
         if c.isr_priority != None and c.isr_priority < 1:

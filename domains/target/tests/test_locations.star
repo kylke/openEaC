@@ -76,7 +76,7 @@ def test_a_handle_already_used_points_at_the_second_controller():
 
 def test_interrupts_given_in_part_point_at_their_controller():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0")  # line 78
-    assert_fails(validate, "can_controller `CAN0`: rx_irq, tx_irq and isr_priority go together")
+    assert_fails(validate, "can_controller `CAN0`: tx_irq and isr_priority go together, and rx_irq needs them")
     assert_fails(validate, "test_locations.star:78:")
 
 def test_a_low_controller_isr_priority_points_at_its_controller():

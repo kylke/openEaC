@@ -158,6 +158,7 @@ Each row gives the fields of a record, the record and its bytes on the wire (COB
 | DoorStatus from the Door ECU, at 100 ms | `type=frame controller=0 can_id=0x120 extended=0 time_us=100000 data=0201231500000000` | `01 00 01 20 01 00 00 00 08 a0 86 01 00 02 01 23 15 00 00 00 00` | `02 01 04 01 20 01 01 01 05 08 a0 86 01 05 02 01 23 15 01 01 01 01 00` |
 | BcmCommand sent to the ECU | `type=frame controller=0 can_id=0x200 extended=0 time_us=0 data=02341200` | `01 00 01 00 02 00 00 00 04 00 00 00 00 02 34 12 00` | `02 01 02 01 02 02 01 01 02 04 01 01 01 04 02 34 12 01 00` |
 | extended id, no zero byte in the frame record | `type=frame controller=3 can_id=0x18daf110 extended=1 time_us=0x12345678 data=0102030405060708` | `01 03 01 10 f1 da 18 01 08 78 56 34 12 01 02 03 04 05 06 07 08` | `16 01 03 01 10 f1 da 18 01 08 78 56 34 12 01 02 03 04 05 06 07 08 00` |
+| no data | `type=frame controller=0 can_id=0x7ff extended=0 time_us=0 data=` | `01 00 01 ff 07 00 00 00 00 00 00 00 00` | `02 01 04 01 ff 07 01 01 01 01 01 01 01 01 00` |
 
 A receiver must drop each of these (section 5):
 

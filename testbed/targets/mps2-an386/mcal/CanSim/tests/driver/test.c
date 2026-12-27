@@ -36,6 +36,7 @@ static uint32 CanSimTest_ScriptLength = 0u;
 static uint32 CanSimTest_Hellos       = 0u;
 static uint32 CanSimTest_Frames       = 0u;
 static uint32 CanSimTest_Dones        = 0u;
+static uint32 CanSimTest_FramesAtDone = 0u; /* the frames that came before the last done */
 
 static uint8      CanSimTest_ReceivedCount = 0u;
 static Can_IdType CanSimTest_ReceivedId;
@@ -136,6 +137,7 @@ Std_ReturnType __wrap_Target_HostWrite(uint32 file, const uint8* data, uint32 si
     {
         MODULE_TEST_CHECK(data[1] == CANSIM_STEP_DONE);
         CanSimTest_Dones++;
+        CanSimTest_FramesAtDone = CanSimTest_Frames;
     }
     return E_OK;
 }
@@ -152,10 +154,10 @@ static void CanSimTest_SayRun(uint32 until_ns)
     CanSimTest_Say(run, (uint8)sizeof(run));
 }
 
-static void CanSimTest_SayFrame(uint8 controller, uint32 can_id, uint8 byte)
+static void CanSimTest_SayFrame(uint8 controller, uint32 can_id, boolean extended, uint8 byte)
 {
     uint8 record[CANSIM_ENCODED_MAX];
-    CanSimTest_Say(record, CanSim_StepFrameRecord(controller, can_id, FALSE, &byte, 1u, record));
+    CanSimTest_Say(record, CanSim_StepFrameRecord(controller, can_id, extended, &byte, 1u, record));
 }
 
 /* The step timer's interrupt, until the Step has ended. */
@@ -240,7 +242,7 @@ static void CanSimTest_CheckInit(void)
         (uint8)(CANSIMTEST_TOKEN >> 16u),
         (uint8)(CANSIMTEST_TOKEN >> 24u)};
     CanSimTest_Say(hello_request, (uint8)sizeof(hello_request));
-    CanSimTest_SayFrame(CAN_SIM_CONTROLLER, 0x200u, 1u); /* not started: dropped */
+    CanSimTest_SayFrame(CAN_SIM_CONTROLLER, 0x200u, FALSE, 1u); /* not started: dropped */
     CanSimTest_SayRun(0u);
     CanSimTest_SayRun(1000000u);
     Can_Init(&Can_Config);
@@ -277,14 +279,16 @@ static void CanSimTest_CheckStep(void)
 {
     ModuleTest_Log("the end of a Step, and the frames of the next");
     CanSimTest_ConfirmCount = 0u;
+    CanSimTest_Frames       = 0u;
     MODULE_TEST_CHECK(CanSimTest_Write(CAN_SIM_HTH, 500u, 8u) == E_OK);
-    CanSimTest_SayFrame(CAN_SIM_CONTROLLER + 1u, 0x201u, 2u); /* another controller's */
-    CanSimTest_SayFrame(CAN_SIM_CONTROLLER, 0x200u, 1u);
+    CanSimTest_SayFrame(CAN_SIM_CONTROLLER + 1u, 0x201u, FALSE, 2u); /* another controller's */
+    CanSimTest_SayFrame(CAN_SIM_CONTROLLER, 0x200u, TRUE, 1u);       /* the last: its id is checked */
     CanSimTest_SayRun(4000000000u);
     CanSimTest_EndStep();
+    MODULE_TEST_CHECK(CanSimTest_FramesAtDone == 1u); /* sent before the done */
     MODULE_TEST_CHECK(CanSimTest_ConfirmCount == 1u);
     MODULE_TEST_CHECK(CanSimTest_ReceivedCount == 1u);
-    MODULE_TEST_CHECK(CanSimTest_ReceivedId == 0x200u);
+    MODULE_TEST_CHECK(CanSimTest_ReceivedId == 0x80000200u /* bit 31: extended */);
     MODULE_TEST_CHECK(CanSimTest_ReceivedByte == 1u);
 }
 

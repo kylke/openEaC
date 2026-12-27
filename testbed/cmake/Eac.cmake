@@ -36,7 +36,7 @@ target_include_directories(eac_integration INTERFACE "${PROJECT_SOURCE_DIR}/inte
 # outside the emulator. It runs in Simulation time (adr/0013), one Step at a time,
 # driven through the pipes <name>.step.in and <name>.step.out next to its ELF
 # (spec/step-protocol.md): it stands still until a program on them says to run, and
-# runs until stopped.
+# runs until stopped. While it stands still, only SIGKILL ends it, not Ctrl-C.
 # Builds <name>.elf for the current Target, plus:
 #   run-<name>    run it in the emulator (console on the terminal)
 #   <name>-debug  script next to the ELF: start the emulator paused and attach gdb
