@@ -1,5 +1,5 @@
 ---
-status: accepted; not built yet (#135)
+status: accepted; built in `silkit-adapter/` (#135)
 ---
 
 # An adapter of its own joins an ECU Application to SIL Kit

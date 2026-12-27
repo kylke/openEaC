@@ -108,7 +108,8 @@ container's.
 | `domains/` | Config Source built-ins and their Rules: `target`, `os`, `development`, `communication` |
 | `modules/` | One folder per Module (`Os`, `Det`, `Com`, `PduR`, `CanIf`, `Crc`, and the Library Modules `Common`, `Arti`, `IStdLib`, `Bfx`, `E2E`): copies of the Upstream code and docs, Module Generator, Module Tests. A configured Module's `README.md` says which AUTOSAR features it supports |
 | `testbed/` | Test Bed, the CMake project: ECU Applications (`apps/`), networks (`networks/`), Targets (`targets/`), Black-box Tests (`blackbox/`) |
-| `spec/` | The step protocol, with which netsim drives an ECU Application |
+| `spec/` | The step protocol, with which netsim or the SIL Kit Adapter drives an ECU Application |
+| `silkit-adapter/` | The SIL Kit Adapter: joins an ECU Application to [SIL Kit](https://github.com/vectorgrp/sil-kit)'s buses without netsim ([README](silkit-adapter/README.md)) |
 | `tools/` | The dev container (`tools/dev`), helper scripts, and netsim (submodule) |
 | `XMen/`, `docs/` | Upstream EasyXMen code and docs (submodules), the source of the Modules' copies |
 

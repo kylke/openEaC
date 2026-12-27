@@ -148,6 +148,8 @@ Push netsim first, then `git -C tools/netsim fetch && git -C tools/netsim checko
 - the `starlark` version in `generator/Cargo.lock`
 - the ECU Manifests
 
+The SIL Kit Adapter (`silkit-adapter/`) reads the first and the last too: a change to either changes it as well.
+
 ## Keeping it healthy
 
 - **Every Rule has a failing test.** `--covers` enforces it. Also test the value right at each limit, which must be accepted.

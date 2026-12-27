@@ -2,3 +2,4 @@ build/
 .cache/
 generator/target/
 __pycache__/
+silkit-adapter/target/
