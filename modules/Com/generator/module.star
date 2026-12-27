@@ -202,7 +202,7 @@ def _generate(objects):
             buffer_offset = offset,
             signals_start = first,
             signals_end = len(tx_signals),
-            pdur_src = f.pdur_src,  # PduR source Pdu of the route Com -> CanIf
+            pdur_src = f.pdur_route,  # PduR source Pdu of the route Com -> CanIf
             mode = mode,
             mode_ref = period_ref,
             init = _pack(f, {}),

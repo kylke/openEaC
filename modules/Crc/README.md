@@ -19,7 +19,7 @@ Upstream features beyond R25-11:
 
 | Upstream feature | Here | How |
 |---|---|---|
-| Nibble look-up tables (`CRC<x>_TABLE_SIZE` = 16 entries) | not supported yet | always the 256-entry tables; the generator knows the value (`METHODS` in `generator/module.star`) |
+| Nibble look-up tables (`CRC<x>_TABLE_SIZE` = 16 entries) | not supported yet | always the 256-entry tables |
 | `Crc_GetVersionInfo` | always there | not switched by `development(version_info_apis = ...)`: Upstream has no switch |
 
 ## Config Contract notes

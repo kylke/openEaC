@@ -25,9 +25,7 @@
 {% for r in routines %}
 #define CRC{{ r.name }}_ALGORITHM STD_ON
 #define CRC{{ r.name }}_MODE {{ r.method.mode }}
-{% if r.method.table_size %}
 #define CRC{{ r.name }}_TABLE_SIZE {{ r.method.table_size }}
-{% endif %}
 
 {% endfor %}
 #endif /* CRC_CFG_H */
