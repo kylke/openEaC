@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009; its Scenarios are replaced by Module Tests (ADR-0010); the Network Simulator now exists, in its own repository, and the Black-box Tests use it; it names an ECU under test by an ECU Manifest, written by hand; the Network Simulator moved to Rust, and the Black-box Tests are Rust integration tests on its library (#51); its Time decision is amended by ADR-0013 (simulation time)
+status: accepted, amends ADR-0005 and ADR-0007; its network model is extended by ADR-0009; its Scenarios are replaced by Module Tests (ADR-0010); the Network Simulator now exists, in its own repository, and the Black-box Tests use it; it names an ECU under test by an ECU Manifest, written by hand; the Network Simulator moved to Rust, and the Black-box Tests are Rust integration tests on its library (#51); its Bus Channels, their record format and its Time decision are superseded by ADR-0013 (simulation time): an ECU Application's buses leave the emulator through the step protocol only, and `spec/bus-channel.md` is gone
 ---
 
 # ECUs talk to a bus outside the emulator, through Bus Channels

@@ -21,10 +21,11 @@ def tick_cycles(target, tick_us):
 
 def can_isrs(objects):
     """Category-2 ISRs of the CAN controllers the Application's ECU is connected to
-    (implements(buses)), for a driver with interrupts (can_controller(rx_irq, ...))
+    (implements(buses)), for a driver with interrupts (can_controller(tx_irq, ...))
     compiled with CanIf: each calls Can_<controller>_RxInterrupt() or _TxInterrupt().
     With them, the ISR of the timer that ends a Step (target(step_timer_irq),
-    adr/0013), one for all controllers: it calls Can_StepInterrupt().
+    adr/0013), one for all controllers: it calls Can_StepInterrupt(), in which a
+    controller without rx_irq receives.
     None in a Module Test: it has no bus, and the Target's driver is not linked.
     objects: reads implements, can_controller and target."""
     roles = objects.implements
@@ -34,9 +35,9 @@ def can_isrs(objects):
     used = sorted([controllers[n] for n in roles[0].buses.values() if n in controllers], key = lambda c: c.id)
     isrs = []
     for c in used:
-        if c.rx_irq == None:
-            continue
         for direction, source in [("Rx", c.rx_irq), ("Tx", c.tx_irq)]:
+            if source == None:
+                continue
             name = "Can_%s_%s" % (c.name, direction)
             isrs.append(struct(
                 name = name,

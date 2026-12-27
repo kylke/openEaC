@@ -17,16 +17,16 @@ target(
     step_timer_isr_priority = 3,
 )
 
-# The simulated CAN controller (mcal/CanSim, Can.h): one controller, its bus a Bus
-# Channel on CMSDK UART1 (adr/0008), which runs in the UART's interrupts, above the
-# system timer. Can.h repeats id and the hardware objects, CanSim.c the clock:
-# configuring fails when they differ (target.cmake).
+# The simulated CAN controller (mcal/CanSim, Can.h): one controller, its bus outside
+# the emulator (adr/0013). It transmits in the interrupt of CMSDK UART1, which
+# nothing else uses, and receives in the step timer's: both above the system timer.
+# Can.h repeats id and the hardware objects, CanSim.c the clock: configuring fails
+# when they differ (target.cmake).
 can_controller(
     name = "CAN0",
     id = 0,
     transmit_object = 0,
     receive_object = 1,
-    rx_irq = "OS_ISR_UART1_RX_ADDR",
     tx_irq = "OS_ISR_UART1_TX_ADDR",
     isr_priority = 3,
 )

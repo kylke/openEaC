@@ -5,7 +5,8 @@
  * driver is. Each valid vector: the ECU side builds the records it sends from their
  * fields, byte for byte, and receives from the wire what the others ask (a hello
  * and a done, which only it sends, ask nothing). Each dropped vector asks nothing,
- * and leaves the receiver ready for the next record. The pipes and the clock are
+ * and leaves the receiver ready for the next record; so do an overlong run and empty
+ * records (section 3). The pipes and the clock are
  * tested with the Door (door-step).
  */
 #include "CanSim_Step.h"
@@ -112,17 +113,42 @@ static void CanSimStepTest_CheckValid(const CanSimStepTest_ValidType* v)
 }
 
 /* After bytes it must drop, a receiver still takes the next record. */
-static void CanSimStepTest_CheckDropped(const CanSimStepTest_DroppedType* v)
+static void CanSimStepTest_CheckNextIsTaken(CanSim_RxType* rx)
 {
     static const uint8 hello_request[] = {0x06u, 0x02u, 0x01u, 0x01u, 0x01u, 0x01u, 0x00u};
-    CanSim_RxType      rx;
     CanSim_StepRxType  asked;
+    MODULE_TEST_CHECK(
+        CanSimStepTest_Receive(rx, hello_request, (uint8)sizeof(hello_request), &asked)
+        == CANSIM_STEP_RX_HELLO_REQUEST);
+}
+
+static void CanSimStepTest_CheckDropped(const CanSimStepTest_DroppedType* v)
+{
+    CanSim_RxType     rx;
+    CanSim_StepRxType asked;
     ModuleTest_Log(v->name);
     CanSim_RxInit(&rx);
     MODULE_TEST_CHECK(CanSimStepTest_Receive(&rx, v->wire, v->wire_length, &asked) == CANSIM_STEP_RX_NONE);
-    MODULE_TEST_CHECK(
-        CanSimStepTest_Receive(&rx, hello_request, (uint8)sizeof(hello_request), &asked)
-        == CANSIM_STEP_RX_HELLO_REQUEST);
+    CanSimStepTest_CheckNextIsTaken(&rx);
+}
+
+/* Spec section 3: a run longer than any record (23 bytes on the wire) is dropped,
+ * and an empty record (two 0x00 in a row) is ignored. */
+static void CanSimStepTest_CheckFraming(void)
+{
+    CanSim_RxType     rx;
+    CanSim_StepRxType asked;
+    ModuleTest_Log("a run longer than any record, and empty records");
+    CanSim_RxInit(&rx);
+    for (uint8 i = 0u; i < (CANSIM_ENCODED_MAX + 4u); i++)
+    {
+        MODULE_TEST_CHECK(CanSim_StepRxByte(&rx, 0x01u, &asked) == CANSIM_STEP_RX_NONE);
+    }
+    for (uint8 i = 0u; i < 3u; i++)
+    {
+        MODULE_TEST_CHECK(CanSim_StepRxByte(&rx, 0x00u, &asked) == CANSIM_STEP_RX_NONE);
+    }
+    CanSimStepTest_CheckNextIsTaken(&rx);
 }
 
 int main(void)
@@ -135,6 +161,7 @@ int main(void)
     {
         CanSimStepTest_CheckDropped(&CanSimStepTest_Dropped[i]);
     }
+    CanSimStepTest_CheckFraming();
     ModuleTest_LogValue(
         "cansim-step: vectors ",
         (uint32)(CANSIMSTEPTEST_COUNT(CanSimStepTest_Valid) + CANSIMSTEPTEST_COUNT(CanSimStepTest_Dropped)));

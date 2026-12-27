@@ -11,9 +11,9 @@ function(expect args expected)
     endif()
 endfunction()
 
-expect("qemu;-M;mps2-an386;-icount;shift=auto,sleep=on" "qemu -M mps2-an386 -icount shift=auto,sleep=on")
-expect("/usr/bin/qemu-system-arm;-chardev;socket,id=can0,path=/a/b.can0.sock,server=on,wait=on"
-    "/usr/bin/qemu-system-arm -chardev socket,id=can0,path=/a/b.can0.sock,server=on,wait=on")
-expect("-chardev;socket,id=can0,path=/tmp/space dir/b/door.can0.sock" "-chardev 'socket,id=can0,path=/tmp/space dir/b/door.can0.sock'")
+expect("qemu;-M;mps2-an386;-icount;shift=5,sleep=off" "qemu -M mps2-an386 -icount shift=5,sleep=off")
+expect("/usr/bin/qemu-system-arm;-semihosting-config;enable=on,target=native,arg=step=/a/b.step"
+    "/usr/bin/qemu-system-arm -semihosting-config enable=on,target=native,arg=step=/a/b.step")
+expect("-semihosting-config;enable=on,arg=step=/tmp/space dir/b/door.step" "-semihosting-config 'enable=on,arg=step=/tmp/space dir/b/door.step'")
 expect("it's;$HOME;a\"b" "'it'\\''s' '$HOME' 'a\"b'")
 message(STATUS "eac_shell_join: ok")

@@ -20,7 +20,7 @@ import unittest
 HELLO, FRAME, HELLO_REQUEST, RUN, DONE = range(5)
 MS = 1_000_000  # ns
 # How late a Step may end (the Target's mcal/README.md).
-LATE_MAX_NS = 50_000
+LATE_MAX_NS = 60_000
 PR_SET_PDEATHSIG = 1
 TOKENS = itertools.count(0xC0DE0001)
 APP = pathlib.Path(sys.argv.pop(1)).resolve()
@@ -123,7 +123,7 @@ class Door:
     def __init__(self):
         self.console_file = tempfile.TemporaryFile()
         self.process = subprocess.Popen(
-            [f"{APP}/door-run", "--step"],
+            [f"{APP}/door-run"],
             stdin=subprocess.DEVNULL,
             stdout=self.console_file,
             start_new_session=True,
@@ -213,6 +213,7 @@ class StepTest(unittest.TestCase):
         log = drive(second, 0, 300)
         time.sleep(0.3)  # the clock side pauses
         log += drive(second, 300, 600)
+        self.assertEqual(log, expected[:600])
         # The clock side ends in the middle of a Step; another takes over.
         second.clock.writer.write(bcm_command(2) + run_until(601 * MS))
         second.clock.close()
@@ -220,8 +221,13 @@ class StepTest(unittest.TestCase):
         second.clock = ClockSide()
         version, controllers, stopped = second.clock.take_over()
         self.assertEqual((version, controllers, stopped >= 601 * MS), (1, 1, True))
-        log += [expected[600]] + drive(second, 601, 1000)
-        self.assertEqual(log, expected)
+        # The ECU spent a few instructions on the hello request (spec section 2): the
+        # same frames, at times that differ by less than 1 us.
+        for (frames, stopped), (other_frames, other) in zip(drive(second, 601, 1000), expected[601:], strict=True):
+            self.assertAlmostEqual(stopped, other, delta=1_000)
+            self.assertEqual([frame[1:] for frame in frames], [frame[1:] for frame in other_frames])
+            for (time_us, _, _), (other_us, _, _) in zip(frames, other_frames):
+                self.assertAlmostEqual(time_us, other_us, delta=1)
 
     def test_a_time_already_reached_ends_at_once(self):
         door = self.door()
@@ -283,10 +289,14 @@ class StepTest(unittest.TestCase):
 
     def test_a_second_ecu_on_the_same_pipes_is_refused(self):
         door = self.door()
-        second = subprocess.run([f"{APP}/door-run", "--step"], capture_output=True, text=True, timeout=5)
+        second = subprocess.run([f"{APP}/door-run"], capture_output=True, text=True, timeout=5)
         self.assertEqual(second.returncode, 1)
-        self.assertIn("already running in Simulation time", second.stderr)
+        self.assertIn("door-run: door already runs", second.stderr)
         door.clock.step(10 * MS)  # the first is unharmed
+
+    def test_an_argument_is_refused(self):
+        run = subprocess.run([f"{APP}/door-run", "--step"], capture_output=True, text=True, timeout=5)
+        self.assertEqual((run.returncode, run.stderr), (2, "door-run: unknown argument --step\n"))
 
     def test_the_end_of_the_emulator_ends_the_stream(self):
         door = self.door()

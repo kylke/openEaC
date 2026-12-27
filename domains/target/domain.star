@@ -19,7 +19,7 @@ def target(
     category-2 ISR can have (the Port masks them all below the CPU's top level).
     step_timer_irq, step_timer_isr_priority: the interrupt of the timer that ends a
     Step of Simulation time (adr/0013), for a Target whose CAN driver has the step
-    protocol: the Os Module then installs a category-2 ISR that calls the driver's
+    protocol, and may receive in it: the Os Module then installs a category-2 ISR that calls the driver's
     Can_StepInterrupt()."""
     declare(
         "target",
@@ -46,9 +46,10 @@ def can_controller(
     id, the hardware object the CAN Interface transmits with (HTH) and the one it
     receives with (HRH, which accepts every frame: CanIf filters in software).
     rx_irq, tx_irq: the interrupt sources (MCU Layer symbols) of a driver that
-    receives and transmits in interrupts, at logical priority isr_priority (1
-    lowest): the Os Module then installs category-2 ISRs that call the driver's
-    Can_<name>_RxInterrupt() and Can_<name>_TxInterrupt()."""
+    transmits in interrupts, at logical priority isr_priority (1 lowest): the Os
+    Module then installs category-2 ISRs that call the driver's
+    Can_<name>_RxInterrupt() and Can_<name>_TxInterrupt(). Without rx_irq, the
+    driver receives in the step timer's interrupt."""
     declare(
         "can_controller",
         name = name,

@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0007 and ADR-0008
+status: accepted, amends ADR-0007 and ADR-0008; since ADR-0013, the step protocol takes the place of the Bus Channel, and the Clock Side that of the Bus Side
 ---
 
 # Module Tests have no bus; integration is black box
