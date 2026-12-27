@@ -39,11 +39,33 @@ add_library(eac_target_platform INTERFACE)
 add_library(eac::target_platform ALIAS eac_target_platform)
 target_include_directories(eac_target_platform INTERFACE "${EAC_TARGET_DIR}/platform/include")
 
+# ---- the Target Description (target.star), read by the Config Generator ------
+# Our C code reads its numbers in Target_Numbers.h, written here, so that both
+# always agree. target.star writes each as a literal, on a line of its own.
+set(EAC_TARGET_DESCRIPTION "${EAC_TARGET_DIR}/target.star")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${EAC_TARGET_DESCRIPTION}")
+file(STRINGS "${EAC_TARGET_DESCRIPTION}" _found REGEX "^[ \t]*can_controller\\(")
+list(LENGTH _found _count)
+if(NOT _count EQUAL 1)
+    message(FATAL_ERROR "${EAC_TARGET_DESCRIPTION}: ${_count} CAN controllers: the driver mcal/CanSim has one")
+endif()
+foreach(_number IN ITEMS system_timer_clock_hz isr_priority_max id transmit_object receive_object)
+    file(STRINGS "${EAC_TARGET_DESCRIPTION}" _found REGEX "^[ \t]*${_number} = [0-9]+,")
+    list(LENGTH _found _count)
+    if(NOT _count EQUAL 1)
+        message(FATAL_ERROR "${EAC_TARGET_DESCRIPTION}: ${_count} lines `${_number} = <number>,`, not one")
+    endif()
+    string(REGEX REPLACE "^[ \t]*${_number} = ([0-9]+),.*" "\\1" TARGET_${_number} "${_found}")
+endforeach()
+configure_file("${EAC_TARGET_DIR}/Target_Numbers.h.in" "${CMAKE_CURRENT_BINARY_DIR}/target-numbers/Target_Numbers.h" @ONLY)
+add_library(eac_target_numbers INTERFACE)
+target_include_directories(eac_target_numbers INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/target-numbers")
+
 # ---- OS adaptation: the Os Module's Port for this CPU, and our MCU Layer -----
 add_library(eac_target_os INTERFACE)
 add_library(eac::target_os ALIAS eac_target_os)
 target_include_directories(eac_target_os INTERFACE "${EAC_TARGET_DIR}/mcu/include")
-target_link_libraries(eac_target_os INTERFACE eac_module_Common)
+target_link_libraries(eac_target_os INTERFACE eac_module_Common eac_target_numbers)
 file(GLOB mcu_sources CONFIGURE_DEPENDS "${EAC_TARGET_DIR}/mcu/src/*.c")
 set_target_properties(eac_target_os PROPERTIES
     EAC_OS_PORT "ARMV7/CortexM"
@@ -58,57 +80,10 @@ add_library(eac::target_can ALIAS eac_target_can)
 target_include_directories(eac_target_can INTERFACE "${EAC_TARGET_DIR}/mcal/CanSim/include"
     # The driver reads the host's pipes (Target_Host.h, adr/0013).
     "${EAC_TARGET_DIR}/runtime/include")
-target_link_libraries(eac_target_can INTERFACE eac_module_Common eac::integration)
+target_link_libraries(eac_target_can INTERFACE eac_module_Common eac::integration eac_target_numbers)
 set_target_properties(eac_target_can PROPERTIES
     EAC_CAN_SOURCES "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Step.c"
 )
-
-# The driver's numbers are written by hand in Can.h and CanSim.c: they must be the
-# Target Description's (target.star), or CanIf and the driver disagree silently.
-function(_eac_target_fact out file regex)
-    file(STRINGS "${file}" lines REGEX "${regex}")
-    if(NOT lines MATCHES "${regex}")
-        message(FATAL_ERROR "${file}: no line matching ${regex}")
-    endif()
-    set(${out} "${CMAKE_MATCH_1}" PARENT_SCOPE)
-endfunction()
-set(_star "${EAC_TARGET_DIR}/target.star")
-set(_can_h "${EAC_TARGET_DIR}/mcal/CanSim/include/Can.h")
-set(_cansim_c "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_star}" "${_can_h}" "${_cansim_c}")
-file(STRINGS "${_star}" _controllers REGEX "^[ \t]*can_controller\\(")
-list(LENGTH _controllers _count)
-if(_count GREATER 1)
-    message(FATAL_ERROR "target.star declares ${_count} CAN controllers; the driver mcal/CanSim has one")
-endif()
-foreach(_fact IN ITEMS
-        "id;CAN_SIM_CONTROLLER;${_can_h};#define CAN_SIM_CONTROLLER ([0-9]+)u"
-        "transmit_object;CAN_SIM_HTH;${_can_h};#define CAN_SIM_HTH +\\(\\(Can_HwHandleType\\)([0-9]+)u\\)"
-        "receive_object;CAN_SIM_HRH;${_can_h};#define CAN_SIM_HRH +\\(\\(Can_HwHandleType\\)([0-9]+)u\\)")
-    list(GET _fact 0 _key)
-    list(GET _fact 1 _macro)
-    list(GET _fact 2 _file)
-    list(GET _fact 3 _regex)
-    _eac_target_fact(_in_star "${_star}" "^[ \t]*${_key} = ([0-9]+),")
-    _eac_target_fact(_in_c "${_file}" "${_regex}")
-    if(NOT _in_star EQUAL _in_c)
-        message(FATAL_ERROR "${_file}: ${_macro} is ${_in_c}, but target.star says ${_key} = ${_in_star}")
-    endif()
-endforeach()
-_eac_target_fact(_clock "${_star}" "system_timer_clock_hz = ([0-9]+),")
-_eac_target_fact(_ticks "${_cansim_c}" "#define CANSIM_TIMER_TICKS_P_US \\(([0-9]+)u\\)")
-math(EXPR _clock_ticks "${_clock} / 1000000")
-if(NOT _clock_ticks EQUAL _ticks)
-    message(FATAL_ERROR "${_cansim_c}: CANSIM_TIMER_TICKS_P_US is ${_ticks}, but target.star says system_timer_clock_hz = ${_clock}")
-endif()
-
-_eac_target_fact(_isr_max "${_star}" "isr_priority_max = ([0-9]+),")
-_eac_target_fact(_prio_bits "${EAC_TARGET_DIR}/mcu/include/Os_Mcu_Config.h" "#define OS_MCU_NVIC_PRIO_BITS +\\(([0-9]+)U\\)")
-math(EXPR _levels "(1 << ${_prio_bits}) - 1")
-if(NOT _isr_max EQUAL _levels)
-    message(FATAL_ERROR "mcu/include/Os_Mcu_Config.h: OS_MCU_NVIC_PRIO_BITS is ${_prio_bits} (top category-2 ISR priority ${_levels}), but target.star says isr_priority_max = ${_isr_max}")
-endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${EAC_TARGET_DIR}/mcu/include/Os_Mcu_Config.h")
 
 # ---- runtime: startup, console, exit -----------------------------------------
 add_library(eac_target_runtime OBJECT
@@ -123,9 +98,6 @@ target_link_libraries(eac_target_runtime PUBLIC eac_module_Common PRIVATE eac::s
 target_link_options(eac_target_runtime INTERFACE "-T${EAC_TARGET_DIR}/runtime/mps2-an386.ld")
 set_property(TARGET eac_target_runtime APPEND PROPERTY
     INTERFACE_LINK_DEPENDS "${EAC_TARGET_DIR}/runtime/mps2-an386.ld")
-
-# ---- Target Description (read by the Config Generator) -----------------------
-set(EAC_TARGET_DESCRIPTION "${EAC_TARGET_DIR}/target.star")
 
 # ---- emulator ----------------------------------------------------------------
 eac_find_tool(EAC_QEMU qemu-system-arm NEEDED_BY "the Module Tests and Black-box Tests")

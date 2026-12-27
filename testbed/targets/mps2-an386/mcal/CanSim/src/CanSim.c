@@ -15,9 +15,9 @@
 #include "Target_Host.h"
 
 /* CMSDK TIMER1: free-running down-counter at SYSCLK, started by the MCU Layer.
- * SYSCLK is target.star's system_timer_clock_hz (configuring checks it). */
+ * SYSCLK is target.star's system_timer_clock_hz. */
 #define CANSIM_TIMER_VALUE      (*(volatile uint32*)(0x40001004u))
-#define CANSIM_TIMER_TICKS_P_US (25u)
+#define CANSIM_TIMER_TICKS_P_US (TARGET_CLOCK_HZ / 1000000u)
 
 /* CMSDK dual timer, timer 1: free-running 32-bit down-counter at SYSCLK / 256,
  * started by this driver. TIMER1 wraps every 171 s, this one every 12.2 h: it
@@ -52,6 +52,10 @@
 #define CANSIM_TX_PENDING       (1u << 3u)
 
 #define CANSIM_COMMAND_LINE_MAX (1024u)
+
+_Static_assert(
+    ((TARGET_CLOCK_HZ % 1000000u) == 0u) && ((1000u % CANSIM_TIMER_TICKS_P_US) == 0u),
+    "target.star: a tick of system_timer_clock_hz is not a whole number of ns");
 
 #define CANSIM_CAN_ID_EXTENDED (0x80000000u) /* Can_IdType: bit 31 marks an extended id */
 #define CANSIM_CAN_ID_MASK     (0x1FFFFFFFu)

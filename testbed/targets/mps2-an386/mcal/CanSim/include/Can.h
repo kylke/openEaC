@@ -3,7 +3,7 @@
  * CAN driver of the simulated bus (AUTOSAR CAN Driver API, R4.4 and later),
  * called by CanIf through the Can_DriverApi table of its Config.
  *
- * One controller (id 0) with one transmit hardware object (CAN_SIM_HTH) and
+ * One controller with one transmit hardware object (CAN_SIM_HTH) and
  * one receive hardware object (CAN_SIM_HRH) that accepts every frame: CanIf
  * filters in software. Its bus is outside the emulator, through the
  * step protocol's pipes (spec/step-protocol.md, adr/0013).
@@ -12,12 +12,12 @@
 #define CAN_H
 
 #include "Can_GeneralTypes.h"
+#include "Target_Numbers.h"
 
-/* The Target Description's can_controller CAN0 (target.star): id, transmit_object
- * and receive_object. Configuring fails when they differ (target.cmake). */
-#define CAN_SIM_CONTROLLER 0u
-#define CAN_SIM_HTH        ((Can_HwHandleType)0u)
-#define CAN_SIM_HRH        ((Can_HwHandleType)1u)
+/* The Target Description's can_controller CAN0 (target.star). */
+#define CAN_SIM_CONTROLLER TARGET_CAN0_ID
+#define CAN_SIM_HTH        ((Can_HwHandleType)TARGET_CAN0_TRANSMIT_OBJECT)
+#define CAN_SIM_HRH        ((Can_HwHandleType)TARGET_CAN0_RECEIVE_OBJECT)
 
 /* The driver has nothing to configure. */
 typedef struct
