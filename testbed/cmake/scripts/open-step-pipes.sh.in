@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 for pipe in @step_in@ @step_out@; do
     [ -p "$pipe" ] || mkfifo "$pipe" || [ -p "$pipe" ] || exit 1
 done
