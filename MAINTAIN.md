@@ -91,7 +91,7 @@ Generate the Module Test's Config with `--target config-<name>-<test>` and commi
 
 ### 6. Use it
 
-Add the Module to an ECU Application (`testbed/apps/*`) when it changes what the ECU does on the bus. Then extend the Black-box Tests (`testbed/blackbox/tests/`) to observe the change from outside, through the Bus Channels and the console, with timing in ECU time.
+Add the Module to an ECU Application (`testbed/apps/*`) when it changes what the ECU does on the bus. Then extend the Black-box Tests (`testbed/blackbox/tests/`) to observe the change from outside, through the buses and the console, in simulation time (`run_until`: never `sleep`).
 
 ### Definition of done for a new Module
 

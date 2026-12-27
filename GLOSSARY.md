@@ -75,7 +75,7 @@ An Application that implements one ECU of a Network Description and contains no 
 _Avoid_: firmware, ECU image
 
 **Black-box Test**:
-A host-side test that runs an ECU Application in the emulator and checks only what it sends on its Bus Channels and console.
+A host-side test that runs an ECU Application in the emulator and checks only what it sends on its buses and console, in simulation time.
 _Avoid_: system test, HIL test
 
 **Network Simulator**:

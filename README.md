@@ -69,11 +69,12 @@ A missing build tool stops the configure. A missing test tool skips the tests th
 
 The Network Simulator (`netsim`) is in its own repository; the Black-box Tests use it as the `tools/netsim` submodule. It is the Bus Side of the Bus Channels: it runs ECU Applications built here, plays the Rest of Bus around them and prints the Trace. It is written in Rust and runs on the host: install it from the submodule with cargo (Rust 1.95+), or take a release binary of netsim; its README has the details. The Black-box Tests do not need it installed: they build its library, `netsim-core`, themselves.
 
-netsim names an ECU under test by its **ECU Manifest** (netsim's `spec/ecu-manifest.md`): the ECU it plays, its network, the command that starts it, and which socket is on which bus. Each ECU Application keeps them by hand next to its Config Source: `testbed/apps/door/door.ecu.json` for the container build, `door.host.ecu.json` for a Host Run. A new ECU Application needs its own, and a change to its `implements(buses)` or its Target's controllers needs them updated. For example, around the Door, once the Test Bed is built, from this repository's root:
+netsim names an ECU under test by its **ECU Manifest** (netsim's `spec/ecu-manifest.md`): the ECU it plays, its network, the command that starts it, which socket is on which bus, and how it runs in simulation time (`step`). Each ECU Application keeps them by hand next to its Config Source: `testbed/apps/door/door.ecu.json` for the container build, `door.host.ecu.json` for a Host Run. A new ECU Application needs its own, and a change to its `implements(buses)` or its Target's controllers needs them updated. For example, around the Door, once the Test Bed is built, from this repository's root:
 
 ```
 cargo install --locked --path tools/netsim/rust/netsim                    # netsim on your PATH (once, and after moving tools/netsim)
 netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json            # starts the Door, plays the Bcm, prints the Trace
+netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --simulation-time --duration 10   # the same in simulation time: repeatable, as fast as the computer can
 netsim rest-of-bus --manifest testbed/apps/door/door.ecu.json --attach   # the Door is already running (e.g. door-debug)
 ```
 
