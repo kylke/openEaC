@@ -7,7 +7,7 @@ target(
     system_timer_clock_hz = 25000000,  # mps2 SYSCLK
     system_timer_isr_priority = 2,  # logical: 1 lowest
     system_timer_cycles_max = 16777216,  # SysTick: 24-bit reload register, 2^24 cycles
-    # 2^OS_MCU_NVIC_PRIO_BITS - 1 (mcu/include/Os_Mcu_Config.h, checked by target.cmake):
+    # 2^OS_MCU_NVIC_PRIO_BITS - 1 (mcu/include/Os_Mcu_Config.h; Os_Mcu_Core.c checks it):
     # the Port masks category-2 ISRs with BASEPRI, which cannot mask the top level.
     isr_priority_max = 15,
     fpu = False,  # C code is built soft-float
@@ -20,8 +20,8 @@ target(
 # The simulated CAN controller (mcal/CanSim, Can.h): one controller, its bus outside
 # the emulator (adr/0013). It transmits in the interrupt of CMSDK UART1, which
 # nothing else uses, and receives in the step timer's: both above the system timer.
-# Can.h repeats id and the hardware objects, CanSim.c the clock: configuring fails
-# when they differ (target.cmake).
+# The driver takes its id, its hardware objects and the clock from here
+# (Target_Numbers.h, written by target.cmake).
 can_controller(
     name = "CAN0",
     id = 0,

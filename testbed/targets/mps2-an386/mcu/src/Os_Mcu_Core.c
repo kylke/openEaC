@@ -7,8 +7,13 @@
 #include "Os_Mcu_Core.h"
 #include "Os_Mcu_Config.h"
 #include "Os_Mcu_Timer.h"
+#include "Target_Numbers.h"
 
 #define OS_MCU_SYSTICK_RELOAD_MAX (0x00FFFFFFU) /* SYST_RVR is 24 bits */
+
+_Static_assert(
+    TARGET_ISR_PRIORITY_MAX == ((1U << OS_MCU_NVIC_PRIO_BITS) - 1U),
+    "target.star: isr_priority_max is not 2^OS_MCU_NVIC_PRIO_BITS - 1");
 
 #define OS_START_SEC_CODE
 #include "Os_MemMap.h"

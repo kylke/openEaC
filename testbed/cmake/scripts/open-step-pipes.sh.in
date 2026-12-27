@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+for pipe in @step_in@ @step_out@; do
+    [ -p "$pipe" ] || mkfifo "$pipe" || [ -p "$pipe" ] || exit 1
+done
+# The emulator inherits the lock and holds it until it ends: a second ECU on
+# these pipes would take the first one's messages.
+exec 9<>@step_in@
+if ! flock -n 9; then
+    echo "${0##*/}: @name@ already runs (it holds @name@.step.in)" >&2
+    exit 1
+fi

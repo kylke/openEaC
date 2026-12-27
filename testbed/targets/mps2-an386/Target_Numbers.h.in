@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The numbers of the Target Description (target.star) that C code needs, written by
+ * target.cmake from Target_Numbers.h.in. */
+#ifndef TARGET_NUMBERS_H
+#define TARGET_NUMBERS_H
+
+#define TARGET_CLOCK_HZ              @TARGET_system_timer_clock_hz@u
+#define TARGET_ISR_PRIORITY_MAX      @TARGET_isr_priority_max@u
+#define TARGET_CAN0_ID               @TARGET_id@u
+#define TARGET_CAN0_TRANSMIT_OBJECT  @TARGET_transmit_object@u
+#define TARGET_CAN0_RECEIVE_OBJECT   @TARGET_receive_object@u
+
+#endif /* TARGET_NUMBERS_H */
