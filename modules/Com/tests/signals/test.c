@@ -133,7 +133,7 @@ void ShutdownHook(StatusType Error)
     ModuleTest_Finish();
 }
 
-/* What EcuM and ComM will do: initialise, start the I-PDU groups. */
+/* What EcuM and ComM would do: initialise, start the I-PDU groups. */
 TASK(TaskInit)
 {
     Det_Init(&Det_Config);

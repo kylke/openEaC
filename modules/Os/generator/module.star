@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Os Module Generator (adr/0005): the EasyXMen OS share of an Application's Config.
 #
-# Reads the OS and Target Domains, adds what the kernel needs on every core (idle
-# task, system counter, the ISR driving it), assigns ids in Config Contract order
-# and computes every value the templates print. The kernel's limits are the
-# Module's Rules (rules.star); both read kernel.star. Single core for now.
+# Reads the OS and Target Domains, and the Communication Domain for the CAN
+# controllers' ISRs. Adds what the kernel needs on every core (idle task, system
+# counter, the ISR driving it), assigns ids in Config Contract order and computes
+# every value the templates print. The kernel's limits are the Module's Rules
+# (rules.star); both read kernel.star. Single core.
 
 load("//domains/os/settings.star", "os_settings")
 load(":kernel.star", "IDLE_TASK", "OS_STACK_SIZE", "SYSTEM_COUNTER", "TIMER_ISR", "can_isrs", "tick_cycles")

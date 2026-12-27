@@ -6,8 +6,7 @@
  * fields, byte for byte, and receives from the wire what the others ask (a hello
  * and a done, which only it sends, ask nothing). Each dropped vector asks nothing,
  * and leaves the receiver ready for the next record; so do an overlong run and empty
- * records (section 3). The pipes and the clock are
- * tested with the Door (door-step).
+ * records (section 3). The pipes and the clock are tested with the Door (door-step).
  */
 #include "CanSim_Step.h"
 #include "CanSim_StepVectors.h"

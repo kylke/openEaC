@@ -5,7 +5,7 @@ How to grow this repository without breaking what it promises. Vocabulary is in 
 
 The rules that hold for every change:
 
-- Upstream is read-only (`adr/0001`). Never edit `XMen/`, `docs/`, `modules/*/impl/` or `modules/*/docs/`. To change Upstream behaviour, use an Override, the Integration Glue or the Config.
+- Upstream is read-only (`adr/0004`). Never edit `XMen/`, `docs/`, `modules/*/impl/` or `modules/*/docs/`. To change Upstream behaviour, use an Override, the Integration Glue or the Config.
 - The Config Generator knows no Domain and no Module (`adr/0005`). If adding a Module seems to need a change in `generator/src/`, it is a new native or a fix, never Module knowledge.
 - Follow AUTOSAR's features, not its parameters one by one (`adr/0006`).
 - Validation comes before Generation (`adr/0012`): every constraint is a Rule with a test that makes it fail.
@@ -17,7 +17,7 @@ The rules that hold for every change:
 ### 0. Decide before writing code
 
 - **Which Module, and why now?** Prefer the next one an ECU Application needs, and add Modules in dependency order. A Module nothing uses can only be tested by its Module Test.
-- **Library Module or configured Module?** A Library Module (Crc, Bfx, E2E, IStdLib) has no Config. It is built once and shared, and has no `generator/`. A configured Module has a Module Generator and is built once per Application.
+- **Library Module or configured Module?** A Library Module (Bfx, E2E, IStdLib) has no Config. It is built once and shared, and has no `generator/`. A configured Module has a Module Generator and is built once per Application. A library with a Config is a configured Module too (Crc: its Config chooses the routines).
 - **Which Domain owns its Config Source?** Most Modules read an existing Domain:
   - `development` for Det-like reporting.
   - `communication` for the COM stack.
@@ -113,7 +113,7 @@ Add the Module to an ECU Application (`testbed/apps/*`) when it changes what the
 ### A new Target
 
 `testbed/targets/<target>/` holds:
-- `target.cmake`: CPU flags, `eac::target_os` (Port and MCU Layer), `eac::target_can` (CAN driver), runtime and emulator (`eac_target_ecu_emulator()`: how an ECU Application is started, one Step at a time).
+- `target.cmake`: CPU flags, `eac::target_platform` (`Platform_Types.h`), `eac::target_os` (Port and MCU Layer), `eac::target_can` (CAN driver), runtime and emulator (`eac_target_ecu_emulator()`: how an ECU Application is started, one Step at a time).
 - `target.star`: the Target Description, with the `step_timer_irq` its CAN driver needs (Simulation time).
 - `mcal/`: drivers.
 - `tests/`: tests of the Target's own code.

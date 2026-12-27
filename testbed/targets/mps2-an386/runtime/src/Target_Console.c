@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* mps2-an386 console on CMSDK APB UART0 (QEMU: -serial / -nographic stdio). */
+/* mps2-an386 console on CMSDK APB UART0 (QEMU: -serial stdio). */
 #include "Target.h"
 
 #define TARGET_UART0_BASE     (0x40004000UL)

@@ -63,7 +63,7 @@ void Os_Hal_InitCPU(void)
      * Os_Arch_InitSysTimer has given it a reload value: QEMU stops a SysTick
      * enabled with reload 0 ("Timer with delta zero, disabling"). A full-range
      * reload keeps that short enable from expiring; Os_Arch_InitSysTimer then
-     * stops SysTick and sets the real period, as before. */
+     * stops SysTick and sets the real period. */
     OS_ARCH_SYSTICK_COUNTER_REG = OS_NUM_0;
     OS_ARCH_SYSTICK_RELOAD_REG  = OS_MCU_SYSTICK_RELOAD_MAX;
 #endif

@@ -22,10 +22,11 @@ use regex::Regex;
 /// The Door's hand-written ECU Manifests repeat it (manifests.rs).
 pub const DOOR_BUSES: [(&str, u8); 1] = [("Body", 0)];
 
-/// Host time: only a guard against a hang (in one `run_until`, or
-/// at the start), never a test of timing.
+/// Real time: only a guard against a hang (in one `run_until`, or at the start),
+/// never a test of timing.
 pub const HANG: Duration = Duration::from_secs(10);
 
+/// The testbed/ sources.
 pub fn sim_dir() -> PathBuf {
     match std::env::var_os("EAC_TESTBED_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
@@ -33,6 +34,7 @@ pub fn sim_dir() -> PathBuf {
     }
 }
 
+/// The built ECU Applications, one directory each.
 pub fn apps_dir() -> PathBuf {
     match std::env::var_os("EAC_APPS_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
@@ -40,7 +42,7 @@ pub fn apps_dir() -> PathBuf {
     }
 }
 
-/// os.path.realpath: symbolic links resolved, also for a path that does not exist (yet).
+/// An absolute path with its symbolic links resolved, also when it does not exist (yet).
 pub fn realpath(path: &Path) -> PathBuf {
     let path = normpath(&abspath(path));
     let mut missing = Vec::new();
@@ -92,8 +94,8 @@ fn check_console(console: &[String]) {
     assert!(reported.is_empty(), "{console:?}");
 }
 
-/// One Door at a time: tests run in parallel, and Doors would share their
-/// pipes.
+/// One Door at a time: tests run in parallel, and Doors would share
+/// their pipes.
 fn one_door() -> MutexGuard<'static, ()> {
     static ONE_DOOR: Mutex<()> = Mutex::new(());
     ONE_DOOR.lock().unwrap_or_else(|e| e.into_inner()) // a failed test's Door is gone

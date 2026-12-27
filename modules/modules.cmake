@@ -12,6 +12,8 @@
 #   eac::integration      Integration Glue headers (memory mapping, SchM, tracing hooks)
 #   eac::target_os        the Target's OS adaptation (see modules/Os/Os.cmake)
 #   eac::target_can       the Target's CAN driver, for an Application with CanIf (see modules/CanIf/CanIf.cmake)
+#   EAC_STRICT_WARNINGS   compile options for the project's own sources in a Module's library
+#                         (the MCU Layer, the CAN driver)
 #   eac_add_application() with MODULE_TEST, STANDS_IN_FOR and CAN_DRIVER, for the
 #                         Module Tests (eac_add_module_tests() below)
 

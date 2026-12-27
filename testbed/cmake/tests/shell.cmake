@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # cmake -P: eac_shell_join() quotes for sh only the arguments that need it, so
-# the <app>-run and <app>-debug scripts work from a path with a space, and stay
-# as they were for every other path.
+# the <app>-run and <app>-debug scripts work from a path with a space, and
+# leaves every other argument unquoted.
 include("${CMAKE_CURRENT_LIST_DIR}/../Shell.cmake")
 
 function(expect args expected)

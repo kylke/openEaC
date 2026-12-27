@@ -199,8 +199,8 @@ class StepTest(unittest.TestCase):
         self.assertEqual(sum(can_id == 0x121 for frames, _ in log for _, can_id, _ in frames), 1)
         console = door.console()
         # 20 commands; the one at time 0 comes before the CAN controller is started and is
-        # dropped (spec section 5). The last one comes at 950 ms: lost at
-        # about 1150 and 1350 ms.
+        # dropped (spec section 5). The last one comes at 950 ms: lost at about 1150
+        # and 1350 ms.
         self.assertEqual(sum(line.startswith("LockRequest ") and line[-1] in "12" for line in console), 19)
         self.assertEqual(console.count("LockRequest lost"), 2)
         self.assertEqual([line for line in console if "rror" in line or "shutdown" in line], [])
