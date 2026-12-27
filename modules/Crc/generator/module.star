@@ -14,20 +14,11 @@ FILES = ["Crc_Cfg.h"]
 # CRC<name>_TABLE_SIZE), also that of Crc_CalculateCRC<name>.
 ROUTINES = ["8", "8H2F", "16", "16ARC", "32", "32P4", "64"]
 
-# How a routine computes: Upstream's methods, the values of CRC<name>_MODE and
-# CRC<name>_TABLE_SIZE. "hardware" is left out: Upstream calls
-# Crc_CalculateCRC<name>ByHardware without a prototype and drops its result.
-METHODS = {
-    "table": struct(mode = "CRC_TABLE", table_size = "CRC_TABLE_SIZE_256"),
-    "nibble_table": struct(mode = "CRC_TABLE", table_size = "CRC_TABLE_SIZE_16"),
-    "runtime": struct(mode = "CRC_RUNTIME", table_size = None),
-}
+# How every routine computes: its CRC<name>_MODE and CRC<name>_TABLE_SIZE.
+METHOD = struct(mode = "CRC_TABLE", table_size = "CRC_TABLE_SIZE_256")
 
 def _generate(objects):
-    routines = [
-        struct(name = name, method = METHODS["table"])
-        for name in ROUTINES
-    ]
-    return {f: (f + ".j2", struct(routines = routines)) for f in FILES}
+    context = struct(routines = [struct(name = name, method = METHOD) for name in ROUTINES])
+    return {f: (f + ".j2", context) for f in FILES}
 
 generator(reads = [], generate = _generate)

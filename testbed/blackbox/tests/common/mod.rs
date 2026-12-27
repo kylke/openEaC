@@ -27,7 +27,7 @@ pub const DOOR_BUSES: [(&str, u8); 1] = [("Body", 0)];
 pub const HANG: Duration = Duration::from_secs(10);
 
 /// The testbed/ sources.
-pub fn sim_dir() -> PathBuf {
+pub fn testbed_dir() -> PathBuf {
     match std::env::var_os("EAC_TESTBED_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
         _ => Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
@@ -38,7 +38,7 @@ pub fn sim_dir() -> PathBuf {
 pub fn apps_dir() -> PathBuf {
     match std::env::var_os("EAC_APPS_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        _ => sim_dir().join("build/mps2-an386/apps"),
+        _ => testbed_dir().join("build/mps2-an386/apps"),
     }
 }
 
@@ -61,24 +61,14 @@ pub fn realpath(path: &Path) -> PathBuf {
     }
 }
 
-fn network(path: &str, value: &str, cell: &'static OnceLock<Arc<Network>>) -> Arc<Network> {
-    cell.get_or_init(|| {
-        let file = sim_dir().join(path);
-        Arc::new(network::load(&file, Some(value)).unwrap_or_else(|e| panic!("{e}")))
-    })
-    .clone()
-}
-
-/// The OEM's Network Description.
-pub fn body() -> Arc<Network> {
-    static BODY: OnceLock<Arc<Network>> = OnceLock::new();
-    network("networks/oem/body.star", "BODY", &BODY)
-}
-
 /// The body network as the Door's supplier extends it: what the Door implements.
 pub fn door_network() -> Arc<Network> {
     static DOOR: OnceLock<Arc<Network>> = OnceLock::new();
-    network("networks/door-supplier/door.star", "DOOR", &DOOR)
+    DOOR.get_or_init(|| {
+        let file = testbed_dir().join("networks/door-supplier/door.star");
+        Arc::new(network::load(&file, Some("DOOR")).unwrap_or_else(|e| panic!("{e}")))
+    })
+    .clone()
 }
 
 /// What the Door writes on its console when the stack reports a problem
@@ -169,7 +159,7 @@ fn start_door(rest_of_bus: bool) -> Door {
     let one = one_door();
     let directory = apps_dir().join("door");
     // The manifest, but for where the Door was built and that it runs right here.
-    let mut manifest = manifest::load(&sim_dir().join("apps/door/door.ecu.json")).unwrap_or_else(|e| panic!("{e}"));
+    let mut manifest = manifest::load(&testbed_dir().join("apps/door/door.ecu.json")).unwrap_or_else(|e| panic!("{e}"));
     // A Door that stands still sees no Ctrl-C: it must not outlive an
     // interrupted test, or it would hold its pipes against the next.
     let run = directory.join("door-run").display().to_string();

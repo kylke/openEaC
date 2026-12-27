@@ -56,14 +56,14 @@ def _generate(objects):
             can_id = hex(f.id),
             length = f.length,
             controller = index[f.controller.name],
-            pdur_dest = f.pdur_dest,  # PduR destination Pdu of the route to this Tx Pdu
+            pdur_dest = f.pdur_route,  # PduR destination Pdu of the route to this Tx Pdu
         ) for f in tx],
         rx = [struct(
             name = f.name,
             can_id = hex(f.id),
             length = f.length,
             controller = index[f.controller.name],
-            pdur_src = f.pdur_src,  # PduR source Pdu of the route from this Rx Pdu
+            pdur_src = f.pdur_route,  # PduR source Pdu of the route from this Rx Pdu
         ) for f in rx],
     )
     return {f: (f + ".j2", context) for f in FILES}

@@ -7,19 +7,15 @@
 # queue, with the test (driver/) playing the OS, CanIf and the clock side.
 # door-step: the Door ECU Application, driven through its pipes by a small clock
 # side in Python (step/door.py), without the Network Simulator.
-add_executable(cansim-driver driver/test.c
-    "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c" "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Step.c")
-set_target_properties(cansim-driver PROPERTIES SUFFIX ".elf")
-target_include_directories(cansim-driver PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/driver" "${EAC_TARGET_DIR}/mcal/CanSim/src")
-target_link_libraries(cansim-driver PRIVATE
-    eac::target_can eac::module_test eac::target_runtime eac_module_Common eac::strict_warnings)
+set(cansim "${EAC_TARGET_DIR}/mcal/CanSim/src")
+
+eac_add_target_test(cansim-driver
+    SOURCES driver/test.c "${cansim}/CanSim.c" "${cansim}/CanSim_Step.c"
+    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/driver" "${cansim}"
+    LIBRARIES eac::target_can eac::module_test)
 # The test's own host functions take the place of the runtime's (Target_Host.h).
 target_link_options(cansim-driver PRIVATE
     "-Wl,--wrap=Target_HostCommandLine,--wrap=Target_HostOpen,--wrap=Target_HostRead,--wrap=Target_HostWrite")
-eac_add_test(NAME cansim-driver NEEDS ${EAC_TARGET_EMULATOR_TOOL}
-    COMMAND ${EAC_TARGET_EMULATOR} -kernel "$<TARGET_FILE:cansim-driver>")
-set_tests_properties(cansim-driver PROPERTIES TIMEOUT 10 LABELS "target;${EAC_TARGET}")
 
 set(step_spec "${PROJECT_SOURCE_DIR}/../spec/step-protocol.md")
 set(step_vectors "${CMAKE_CURRENT_BINARY_DIR}/include/CanSim_StepVectors.h")
@@ -28,14 +24,10 @@ add_custom_command(OUTPUT "${step_vectors}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/step/vectors.py" "${step_spec}"
     COMMENT "Reading the test vectors of spec/step-protocol.md")
 
-add_executable(cansim-step step/test.c "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Step.c" "${step_vectors}")
-set_target_properties(cansim-step PROPERTIES SUFFIX ".elf")
-target_include_directories(cansim-step PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/step" "${CMAKE_CURRENT_BINARY_DIR}/include" "${EAC_TARGET_DIR}/mcal/CanSim/src")
-target_link_libraries(cansim-step PRIVATE eac::module_test eac::target_runtime eac_module_Common eac::strict_warnings)
-eac_add_test(NAME cansim-step NEEDS ${EAC_TARGET_EMULATOR_TOOL}
-    COMMAND ${EAC_TARGET_EMULATOR} -kernel "$<TARGET_FILE:cansim-step>")
-set_tests_properties(cansim-step PROPERTIES TIMEOUT 10 LABELS "target;${EAC_TARGET}")
+eac_add_target_test(cansim-step
+    SOURCES step/test.c "${cansim}/CanSim_Step.c" "${step_vectors}"
+    INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/step" "${CMAKE_CURRENT_BINARY_DIR}/include" "${cansim}"
+    LIBRARIES eac::module_test)
 
 eac_add_test(NAME door-step NEEDS ${EAC_TARGET_EMULATOR_TOOL}
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/step/door.py" "$<TARGET_FILE_DIR:door>")

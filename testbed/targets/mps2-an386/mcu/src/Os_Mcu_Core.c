@@ -44,6 +44,7 @@ Os_CoreModeType Os_Hal_GetCoreMode(Os_CoreIdType core)
     return OS_CORE_MODE_UNKNOWN;
 }
 
+/* The CPU has no idle mode of its own to set. */
 boolean Os_Hal_SetCoreMode(Os_CoreIdType core, Os_CoreModeType coreMode)
 {
     UNUSED_PARAMETER(core);
