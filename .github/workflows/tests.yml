@@ -12,8 +12,9 @@ on:
 permissions:
   contents: read
 
+# A pull request's new push replaces its running tests; on main, every commit is tested.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
