@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Config Source of the Door ECU Application: the Door ECU of the body network, as
-# its supplier extends it, its CAN bus a Bus Channel of the Target.
+# its supplier extends it, its CAN bus outside the emulator.
 # generated/config/ is generated from this file.
 
 load("../../networks/door-supplier/door.star", "DOOR")

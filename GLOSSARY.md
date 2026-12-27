@@ -51,7 +51,7 @@ The small interface every Target implements so that Applications never touch boa
 _Avoid_: HAL, BSP, runtime
 
 **Simulated Controller**:
-A CAN driver of an emulated Target that plays a CAN controller, since the emulator has none; its bus is a Bus Channel or, in Simulation time, played by the Clock Side.
+A CAN driver of an emulated Target that plays a CAN controller, since the emulator has none; its bus is played by the Clock Side.
 _Avoid_: virtual CAN, fake driver
 
 **Application**:
@@ -71,7 +71,7 @@ The on-target functions Module Tests use to check behaviour and report one pass 
 _Avoid_: Scenario Library, test framework, helpers
 
 **ECU Application**:
-An Application that implements one ECU of a Network Description and contains no test code; its buses leave the emulator through Bus Channels or, in Simulation time, the Step protocol.
+An Application that implements one ECU of a Network Description and contains no test code; its buses leave the emulator through the Step protocol.
 _Avoid_: firmware, ECU image
 
 **Black-box Test**:
@@ -79,7 +79,7 @@ A host-side test that runs an ECU Application in the emulator and checks only wh
 _Avoid_: system test, HIL test
 
 **Network Simulator**:
-The Bus Side tool in its own repository that plays the Rest of Bus around one or more ECU Applications from the network model and shows the Frames on the bus (the Trace).
+The Clock Side in its own repository that plays the Rest of Bus around one or more ECU Applications from the network model and shows the Frames on the bus (the Trace).
 _Avoid_: network simulation tool, rest-bus tool, CANoe
 
 **Dev Container**:
@@ -198,16 +198,8 @@ _Avoid_: ComSignal, ISignal
 The rule that turns a Signal's raw value into its physical value: linear (factor, offset, unit) or a table of named values.
 _Avoid_: CompuMethod, scaling, encoding
 
-**Bus Channel**:
-The byte stream through which an emulated CAN controller's Frames leave the emulator (on `mps2-an386`, a UART exposed as a socket).
-_Avoid_: virtual bus, tunnel, CAN socket
-
-**Bus Side**:
-The program at the other end of a Bus Channel (the Network Simulator, run by hand or by the Black-box Tests).
-_Avoid_: far end, peer
-
 **Rest of Bus**:
-The other ECUs of a Network Description, simulated by the Bus Side of a Bus Channel or by the Clock Side.
+The other ECUs of a Network Description, simulated by the Clock Side.
 _Avoid_: residual bus, restbus, peer
 
 **ECU time**:
@@ -231,7 +223,7 @@ The program at the other end of the Step protocol, which decides when the ECU ma
 _Avoid_: master, coordinator, stepper
 
 **Trace**:
-The Frames seen on a Bus Channel in order, both those the ECU under test sends and those the Rest of Bus sends, each decoded into its Signals.
+The Frames seen on a bus in order, both those the ECU under test sends and those the Rest of Bus sends, each decoded into its Signals.
 _Avoid_: log, dump, capture
 
 ## Integration

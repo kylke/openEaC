@@ -109,3 +109,17 @@ def test_the_last_hardware_object_passes():
 def test_controller_isr_priority_is_at_least_1():
     can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, rx_irq = "RX0", tx_irq = "TX0", isr_priority = 0)
     assert_fails(validate, "can_controller `CAN0`: isr_priority must be at least 1")
+
+def test_a_controller_that_receives_in_the_step_timers_interrupt():
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 1000, system_timer_isr_priority = 2, system_timer_cycles_max = 16, isr_priority_max = 15, step_timer_irq = "STEP", step_timer_isr_priority = 3)
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, tx_irq = "TX0", isr_priority = 3)
+    validate()
+
+def test_a_controller_without_rx_irq_needs_a_step_timer():
+    target(system_timer_irq = "IRQ", system_timer_clock_hz = 1000, system_timer_isr_priority = 2, system_timer_cycles_max = 16, isr_priority_max = 15)
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, tx_irq = "TX0", isr_priority = 3)
+    assert_fails(validate, "can_controller `CAN0`: without rx_irq, it receives in the step timer's interrupt, and target() has no step_timer_irq")
+
+def test_a_controller_with_a_priority_needs_an_interrupt():
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, isr_priority = 3)
+    assert_fails(validate, "can_controller `CAN0`: rx_irq, tx_irq and isr_priority go together")

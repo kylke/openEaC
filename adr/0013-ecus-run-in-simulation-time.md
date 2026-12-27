@@ -1,5 +1,5 @@
 ---
-status: accepted, amends ADR-0008 (its Time decision); built in steps (so far: the protocol, the CAN driver and the Black-box Tests), until which ECU Applications run as ADR-0008 says unless started with `--step`
+status: accepted, supersedes ADR-0008's Bus Channels and amends its Time decision; built: ECU Applications run only this way, and the Bus Channel is gone
 ---
 
 # ECU Applications run in simulation time, one step at a time

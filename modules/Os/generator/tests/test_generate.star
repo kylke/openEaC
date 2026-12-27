@@ -242,3 +242,9 @@ def test_a_step_timer_gets_one_isr_for_all_controllers():
     step = ctx["isrs"][-1]
     assert_eq((step["source"], step["priority"], step["handler"]), ("STEP", 5, "Can_StepInterrupt"))
     assert_eq(ctx["isr2_priority_max"], 5)
+
+def test_a_controller_without_rx_irq_gets_only_its_tx_isr():
+    a_target(step_timer_irq = "STEP", step_timer_isr_priority = 3)
+    can_controller(name = "CAN0", id = 0, transmit_object = 0, receive_object = 1, tx_irq = "TX0", isr_priority = 3)
+    implements(network = NET, ecu = "Door", buses = {"Body": "CAN0"})
+    assert_eq([i["name"] for i in _context()["isrs"]], ["Os_SysTimerIsr_Core0", "Can_CAN0_Tx", "Can_Step"])

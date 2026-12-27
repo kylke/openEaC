@@ -6,12 +6,11 @@
 #   eac::target_os       OS adaptation for the Os Module: which Upstream Port, and the MCU Layer
 #   eac::target_runtime  startup, linker script, console and exit (Target.h)
 #   eac::target_can      CAN driver for the CanIf Module of an ECU Application: a simulated
-#                        controller on a Bus Channel (Can.h)
+#                        controller on the step protocol (Can.h)
 #   EAC_TARGET_EMULATOR  command line that runs a Module Test's ELF when followed by -kernel <elf>
 #   EAC_TARGET_EMULATOR_TOOL  the variable holding the emulator program: what tests running it NEED
 #                        (eac_add_test(), cmake/Tools.cmake)
-#   eac_target_ecu_emulator()  command line that runs an ECU Application (Bus Channels)
-#   eac_target_step_emulator()  command line that runs it in Simulation time (step protocol)
+#   eac_target_ecu_emulator()  command line that runs an ECU Application (adr/0013)
 #   tests/               (optional) tests of the Target's own code, added by the Test Bed
 
 set(EAC_TARGET_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -49,17 +48,17 @@ set_target_properties(eac_target_os PROPERTIES
     EAC_OS_OWN_SOURCES "${mcu_sources}"
 )
 
-# ---- CAN driver: a simulated controller on a Bus Channel ----------------------
-# Compiled with CanIf, per ECU Application (see modules/CanIf/CanIf.cmake): its bus
-# is a Bus Channel on UART1 (spec/bus-channel.md, mcal/README.md).
+# ---- CAN driver: a simulated controller on the step protocol ------------------
+# Compiled with CanIf, per ECU Application (see modules/CanIf/CanIf.cmake): its
+# frames go through the host's pipes (spec/step-protocol.md, mcal/README.md).
 add_library(eac_target_can INTERFACE)
 add_library(eac::target_can ALIAS eac_target_can)
 target_include_directories(eac_target_can INTERFACE "${EAC_TARGET_DIR}/mcal/CanSim/include"
-    # The driver reads the host's pipes in Simulation time (Target_Host.h, adr/0013).
+    # The driver reads the host's pipes (Target_Host.h, adr/0013).
     "${EAC_TARGET_DIR}/runtime/include")
 target_link_libraries(eac_target_can INTERFACE eac_module_Common eac::integration)
 set_target_properties(eac_target_can PROPERTIES
-    EAC_CAN_SOURCES "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Channel.c;${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Step.c"
+    EAC_CAN_SOURCES "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c;${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim_Step.c"
 )
 
 # The driver's numbers are written by hand in Can.h and CanSim.c: they must be the
@@ -75,6 +74,11 @@ set(_star "${EAC_TARGET_DIR}/target.star")
 set(_can_h "${EAC_TARGET_DIR}/mcal/CanSim/include/Can.h")
 set(_cansim_c "${EAC_TARGET_DIR}/mcal/CanSim/src/CanSim.c")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_star}" "${_can_h}" "${_cansim_c}")
+file(STRINGS "${_star}" _controllers REGEX "^[ \t]*can_controller\\(")
+list(LENGTH _controllers _count)
+if(_count GREATER 1)
+    message(FATAL_ERROR "target.star declares ${_count} CAN controllers; the driver mcal/CanSim has one")
+endif()
 foreach(_fact IN ITEMS
         "id;CAN_SIM_CONTROLLER;${_can_h};#define CAN_SIM_CONTROLLER ([0-9]+)u"
         "transmit_object;CAN_SIM_HTH;${_can_h};#define CAN_SIM_HTH +\\(\\(Can_HwHandleType\\)([0-9]+)u\\)"
@@ -137,37 +141,17 @@ set(EAC_TARGET_MACHINE
 # are deterministic. sleep=off skips idle time instead of waiting for it.
 set(EAC_TARGET_EMULATOR ${EAC_TARGET_MACHINE} -icount shift=4,sleep=off)
 
-# eac_target_ecu_emulator(<out-var> <socket-prefix>): the command line (before
-# -kernel <elf>) that runs an ECU Application. CAN controller 0, the only one the
-# Target has, is a Bus Channel: UART1, served on socket <socket-prefix>.can0.sock;
-# the emulator waits for its client before it starts the CPU. Emulated time
-# still follows the instructions executed, but keeps up with the host clock
-# while idle (sleep=on), since the Bus Sides live on the host.
-function(eac_target_ecu_emulator out prefix)
-    # A second controller would be a bus nobody serves: refuse it until it is wired.
-    file(STRINGS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/target.star" controllers REGEX "^[ \t]*can_controller\\(")
-    list(LENGTH controllers count)
-    if(count GREATER 1)
-        message(FATAL_ERROR "target.star declares ${count} CAN controllers; eac_target_ecu_emulator() wires only can0")
-    endif()
-    set(${out} ${EAC_TARGET_MACHINE}
-        -serial chardev:can0
-        -chardev socket,id=can0,path=${prefix}.can0.sock,server=on,wait=on
-        -icount shift=auto,sleep=on
-        PARENT_SCOPE)
-endfunction()
-
-# eac_target_step_emulator(<out-var> <pipes>): the command line (before -kernel
+# eac_target_ecu_emulator(<out-var> <pipes>): the command line (before -kernel
 # <elf>) that runs an ECU Application in Simulation time (adr/0013): its CAN driver
 # finds the pipes <pipes>.in and <pipes>.out (spec/step-protocol.md) on the
 # emulator's command line. The CPU has a fixed speed, 32 ns an instruction (about
 # 31 million a second), never the host's, so that runs are repeatable.
-function(eac_target_step_emulator out pipes)
+function(eac_target_ecu_emulator out pipes)
     string(REPLACE "," ",," pipes "${pipes}") # QEMU's own quoting
     set(emulator ${EAC_TARGET_MACHINE} -icount shift=5,sleep=off)
     list(TRANSFORM emulator REPLACE "^enable=on,target=native$" "enable=on,target=native,arg=step=${pipes}")
     if(NOT emulator MATCHES "arg=step=")
-        message(FATAL_ERROR "eac_target_step_emulator(): no semihosting option in EAC_TARGET_MACHINE")
+        message(FATAL_ERROR "eac_target_ecu_emulator(): no semihosting option in EAC_TARGET_MACHINE")
     endif()
     set(${out} ${emulator} PARENT_SCOPE)
 endfunction()

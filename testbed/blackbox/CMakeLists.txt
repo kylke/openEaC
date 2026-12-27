@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Black-box Tests (adr/0008): Rust integration tests (tests/) that run the ECU
-# Applications through their <app>-run scripts and talk to their Bus Channels and
-# console through the Network Simulator's library (netsim-core, the tools/netsim
-# submodule).
+# Applications through their <app>-run scripts, in simulation time, and see only
+# their buses and console, through the Network Simulator's library (netsim-core, the
+# tools/netsim submodule).
 #
 # Built with every build, as the Config Generator's tests are (modules.cmake): a
 # cold build compiles about 200 crates, longer than the test's TIMEOUT. They

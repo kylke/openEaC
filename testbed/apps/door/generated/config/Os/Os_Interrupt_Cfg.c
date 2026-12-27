@@ -21,14 +21,6 @@ const Os_IsrCfgType Os_IsrCfg[CFG_ISR_MAX] = {
             .IsrCatType   = OS_ISR_CATEGORY2,
             .NestedEnable = FALSE,
         },
-    [Can_CAN0_Rx] =
-        {
-            .IsrSrc       = OS_ISR_UART1_RX_ADDR,
-            .IsrSrcType   = OS_ARCH_INT_CPU0,
-            .HostCore     = OS_CORE_ID_0,
-            .IsrCatType   = OS_ISR_CATEGORY2,
-            .NestedEnable = FALSE,
-        },
     [Can_CAN0_Tx] =
         {
             .IsrSrc       = OS_ISR_UART1_TX_ADDR,
@@ -49,11 +41,10 @@ const Os_IsrCfgType Os_IsrCfg[CFG_ISR_MAX] = {
 
 /* AllIsr, Isr1, Isr2 as [Start, End) ranges. */
 const Os_IsrPropertyType Os_IsrIdRange[OS_AUTOSAR_CORES] = {
-    {{0U, 4U}, {0U, 0U}, {0U, 4U}},
+    {{0U, 3U}, {0U, 0U}, {0U, 3U}},
 };
 
 static uint32 Os_ISR2Stack_Os_SysTimerIsr_Core0[256U] __attribute__((aligned(8)));
-static uint32 Os_ISR2Stack_Can_CAN0_Rx[256U] __attribute__((aligned(8)));
 static uint32 Os_ISR2Stack_Can_CAN0_Tx[256U] __attribute__((aligned(8)));
 static uint32 Os_ISR2Stack_Can_Step[256U] __attribute__((aligned(8)));
 
@@ -62,12 +53,6 @@ const Os_StackType Os_ISR2Stack[CFG_ISR_MAX] = {
         {
             .StackTop    = &Os_ISR2Stack_Os_SysTimerIsr_Core0[256U],
             .StackBottom = &Os_ISR2Stack_Os_SysTimerIsr_Core0[0],
-            .GuardSize   = 0U,
-        },
-    [Can_CAN0_Rx] =
-        {
-            .StackTop    = &Os_ISR2Stack_Can_CAN0_Rx[256U],
-            .StackBottom = &Os_ISR2Stack_Can_CAN0_Rx[0],
             .GuardSize   = 0U,
         },
     [Can_CAN0_Tx] =
@@ -93,7 +78,6 @@ const Os_IPLType  Os_CfgIsr2ExcludeTplMax_Inf[OS_AUTOSAR_CORES] = {3U};
 
 /* ---- ISR bodies (generated) ---------------------------------------------- */
 /* Entered from Os_Arch_DefaultIntEntry; leave through the epilogue, never by return. */
-extern void Can_CAN0_RxInterrupt(void); /* driver of the Target */
 extern void Can_CAN0_TxInterrupt(void); /* driver of the Target */
 extern void Can_StepInterrupt(void); /* driver of the Target */
 
@@ -102,13 +86,6 @@ ISR(Os_Isr_SysTimer_Core0)
     OS_HAL_ISR2_PROLOGUE(Os_SysTimerIsr_Core0);
     Os_IncrementHardCounter(SystemTimer_Core0);
     OS_HAL_ISR2_EPILOGUE(Os_SysTimerIsr_Core0);
-}
-
-ISR(Os_Isr_Can_CAN0_Rx)
-{
-    OS_HAL_ISR2_PROLOGUE(Can_CAN0_Rx);
-    Can_CAN0_RxInterrupt();
-    OS_HAL_ISR2_EPILOGUE(Can_CAN0_Rx);
 }
 
 ISR(Os_Isr_Can_CAN0_Tx)
@@ -127,7 +104,6 @@ ISR(Os_Isr_Can_Step)
 
 const Os_IntInstallType Os_IntInstall[CFG_ISR_MAX] = {
     [Os_SysTimerIsr_Core0] = {.ISR = &Os_Isr_SysTimer_Core0, .IntPrio = 2U},
-    [Can_CAN0_Rx] = {.ISR = &Os_Isr_Can_CAN0_Rx, .IntPrio = 3U},
     [Can_CAN0_Tx] = {.ISR = &Os_Isr_Can_CAN0_Tx, .IntPrio = 3U},
     [Can_Step] = {.ISR = &Os_Isr_Can_Step, .IntPrio = 3U},
 };

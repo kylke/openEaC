@@ -5,7 +5,7 @@ The **step protocol** runs an emulated ECU in **Simulation time** (adr/0013): on
 - the **ECU side**: the CAN driver of the ECU, running in the emulator (here `testbed/targets/mps2-an386/mcal/CanSim/src/CanSim.c`);
 - the **clock side**: the program that decides when the ECU may run. It can be a network simulator, or a small program that follows another clock, such as SIL Kit's. It also plays the bus.
 
-"Must", "must not" and "may" are requirements; everything else is explanation. An ECU started this way does not use its Bus Channels (`spec/bus-channel.md`): the frames of all its CAN controllers travel here. How a Target starts an ECU this way is in its `mcal/README.md`. The test vectors at the end are checked against the mps2-an386 CAN driver by the test `cansim-step`.
+"Must", "must not" and "may" are requirements; everything else is explanation. The frames of all the ECU's CAN controllers travel here. How a Target starts an ECU is in its `mcal/README.md`. The test vectors at the end are checked against the mps2-an386 CAN driver by the test `cansim-step`.
 
 ## 1. Transport
 
@@ -44,7 +44,7 @@ If the clock side ends, the ECU finishes its Step and stands still. Another may 
 2. it drops all it reads until the hello with that token. What comes before belongs to the earlier clock side: the rest of a record, frames, a `done`, and hellos that answer its requests;
 3. the hello's time is where the ECU stands, and the next `run` goes on from there.
 
-An ECU still running a Step answers at the end of that Step. A clock side that does not know whether it is the ECU's first may always start this way.
+An ECU still running a Step answers at the end of that Step. A clock side that does not know whether it is the ECU's first may always start this way. Answering takes the ECU a few instructions: compared with a run without the hello request, its later Steps may end, and its frames be sent, a little earlier or later (less than 1 µs on `mps2-an386`).
 
 ### An ECU that starts again
 

@@ -5,8 +5,8 @@
  *
  * One controller (id 0) with one transmit hardware object (CAN_SIM_HTH) and
  * one receive hardware object (CAN_SIM_HRH) that accepts every frame: CanIf
- * filters in software. Its bus is a Bus Channel (spec/bus-channel.md, adr/0008),
- * or in Simulation time the Step protocol's pipes (spec/step-protocol.md, adr/0013).
+ * filters in software. Its bus is outside the emulator, through the
+ * step protocol's pipes (spec/step-protocol.md, adr/0013).
  */
 #ifndef CAN_H
 #define CAN_H

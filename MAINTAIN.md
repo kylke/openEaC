@@ -113,7 +113,7 @@ Add the Module to an ECU Application (`testbed/apps/*`) when it changes what the
 ### A new Target
 
 `testbed/targets/<target>/` holds:
-- `target.cmake`: CPU flags, `eac::target_os` (Port and MCU Layer), `eac::target_can` (CAN driver), runtime and emulator (`eac_target_ecu_emulator()`, and `eac_target_step_emulator()` for Simulation time).
+- `target.cmake`: CPU flags, `eac::target_os` (Port and MCU Layer), `eac::target_can` (CAN driver), runtime and emulator (`eac_target_ecu_emulator()`: how an ECU Application is started, one Step at a time).
 - `target.star`: the Target Description, with `step_timer_irq` when its CAN driver runs in Simulation time.
 - `mcal/`: drivers.
 - `tests/`: tests of the Target's own code.
@@ -142,7 +142,7 @@ Change the ARG in `tools/container/Containerfile`: `QEMU_VERSION`, `XPACK_GCC_VE
 ### Updating netsim
 
 Push netsim first, then `git -C tools/netsim fetch && git -C tools/netsim checkout <commit>` and commit the submodule. A change to the contract between the repositories goes to openEaC first; netsim then copies it. The contract is:
-- `spec/bus-channel.md`, `spec/step-protocol.md`
+- `spec/step-protocol.md`
 - `domains/communication/network.star`
 - `testbed/networks/`
 - the `starlark` version in `generator/Cargo.lock`

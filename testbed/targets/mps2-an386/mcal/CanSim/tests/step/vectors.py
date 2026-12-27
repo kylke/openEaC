@@ -3,13 +3,18 @@
 """Writes the test vectors of spec/step-protocol.md (section 8) as a C header for
 the cansim-step test, read from the document itself so they cannot drift.
     vectors.py <spec/step-protocol.md> <out.h>"""
-import pathlib
+import re
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
-from vectors import DROPPED, VALID, c_bytes  # noqa: E402
+VALID = re.compile(r"^\| ([^|`]+?) \| `([^`]*)` \| `([0-9a-f ]*)` \| `([0-9a-f ]+)` \|$", re.MULTILINE)
+DROPPED = re.compile(r"^\| ([^|`]+?) \| [^|]+ \| `([0-9a-f ]+)` \|$", re.MULTILINE)
 
 KINDS = {"hello": "HELLO", "hello_request": "HELLO_REQUEST", "run": "RUN", "done": "DONE", "frame": "FRAME"}
+
+
+def c_bytes(cell):
+    data = bytes.fromhex(cell)
+    return "{" + ", ".join(f"0x{b:02x}u" for b in data) + "}", len(data)
 
 
 def valid_row(name, fields, record, wire):

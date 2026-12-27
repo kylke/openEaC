@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
  * Door ECU of the body network (testbed/networks/oem/body.star): an ECU Application, with
- * no test code. Its CAN bus is a Bus Channel (adr/0008); Black-box Tests watch it
+ * no test code. Its CAN bus is outside the emulator (adr/0008); Black-box Tests watch it
  * and the console.
  *
  *   - DoorStatus (every 100 ms): DoorOpen, DoorAngle and DoorTemp keep the values

@@ -86,9 +86,10 @@ rule(name = "hardware-objects", reads = ["can_controller"], check = _hardware_ob
 def _controller_interrupts(objects):
     isr_priority_max = objects.target[0].isr_priority_max if objects.target else None
     for c in objects.can_controller:
-        interrupts = [c.rx_irq != None, c.tx_irq != None, c.isr_priority != None]
-        if any(interrupts) and not all(interrupts):
+        if (c.tx_irq == None) != (c.isr_priority == None) or (c.rx_irq != None and c.tx_irq == None):
             error(c, "can_controller `%s`: rx_irq, tx_irq and isr_priority go together" % c.name)
+        elif c.tx_irq != None and c.rx_irq == None and objects.target and objects.target[0].step_timer_irq == None:
+            error(c, "can_controller `%s`: without rx_irq, it receives in the step timer's interrupt, and target() has no step_timer_irq" % c.name)
         if c.isr_priority != None and c.isr_priority < 1:
             error(c, "can_controller `%s`: isr_priority must be at least 1" % c.name)
         if c.isr_priority != None and isr_priority_max != None and c.isr_priority > isr_priority_max:
