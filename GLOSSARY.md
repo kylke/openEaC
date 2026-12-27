@@ -199,7 +199,7 @@ The rule that turns a Signal's raw value into its physical value: linear (factor
 _Avoid_: CompuMethod, scaling, encoding
 
 **Rest of Bus**:
-The other ECUs of a Network Description, simulated by the Clock Side.
+The other ECUs of a Network Description, simulated by the Network Simulator or played by other tools.
 _Avoid_: residual bus, restbus, peer
 
 **ECU time**:
@@ -221,6 +221,10 @@ _Avoid_: lockstep protocol, sync protocol
 **Clock Side**:
 The program at the other end of the Step protocol, which decides when the ECU may run and plays the bus.
 _Avoid_: master, coordinator, stepper
+
+**SIL Kit Adapter**:
+The Clock Side that joins one ECU Application to SIL Kit's buses and follows SIL Kit's shared clock, without the Network Simulator.
+_Avoid_: bridge, gateway, SIL Kit connection (the Network Simulator's own)
 
 **Trace**:
 The Frames seen on a bus in order, both those the ECU under test sends and those the Rest of Bus sends, each decoded into its Signals.
