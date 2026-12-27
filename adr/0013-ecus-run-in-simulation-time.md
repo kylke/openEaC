@@ -12,7 +12,7 @@ The Network Simulator's side is its adr/0007.
 
 ## Decisions
 
-- **The step protocol.** The program that drives an ECU tells it "here are your Frames, run until time T"; the ECU answers "done, here are mine". This repository owns the protocol (`spec/step-protocol.md`), as it does the Bus Channel's, and nothing in it depends on the Network Simulator: whoever speaks it owns the clock. That is the Network Simulator today, and can be SIL Kit's shared clock without it (#135).
+- **The step protocol.** The program that drives an ECU tells it "here are your Frames, run until time T"; the ECU answers "done, here are mine". This repository owns the protocol (`spec/step-protocol.md`), as it does the Bus Channel's, and nothing in it depends on the Network Simulator: whoever speaks it owns the clock. That is the Network Simulator today, and can be SIL Kit's shared clock without it (ADR-0014).
 - **The ECU stops its own clock.** At the end of a step, the Target's simulated CAN driver reads the next message from a pipe on the host, through Arm semihosting. The emulator is stopped until that read returns, and its clock with it. This works on an unmodified QEMU. A timer interrupt ends the step, so a step ends a few µs late, and later still when the ECU has interrupts disabled; the ECU reports the time at which it really stopped, and the next step ends at its own T.
 - **Frames travel in the step messages**, all buses of an ECU in one exchange, and not on the Bus Channel's socket: bytes on the socket are sometimes not there yet when the step ends. Each Frame keeps the time at which the ECU sent it.
 - **One build.** The same ELF runs in simulation time or as today; how it is started decides.
