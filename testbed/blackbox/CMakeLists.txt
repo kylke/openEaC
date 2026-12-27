@@ -33,4 +33,5 @@ eac_add_test(NAME blackbox NEEDS ${EAC_TARGET_EMULATOR_TOOL}
 set_tests_properties(blackbox PROPERTIES
     LABELS "blackbox;${EAC_TARGET}"
     TIMEOUT 120
+    RESOURCE_LOCK door-pipes # door-step runs the Door on the same ones
     ENVIRONMENT "EAC_TESTBED_DIR=${PROJECT_SOURCE_DIR};EAC_APPS_DIR=${PROJECT_BINARY_DIR}/apps")

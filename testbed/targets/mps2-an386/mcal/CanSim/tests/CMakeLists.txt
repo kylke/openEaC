@@ -56,4 +56,5 @@ set_tests_properties(cansim-step PROPERTIES TIMEOUT 10 LABELS "target;${EAC_TARG
 
 eac_add_test(NAME door-step NEEDS ${EAC_TARGET_EMULATOR_TOOL}
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/step/door.py" "$<TARGET_FILE_DIR:door>")
-set_tests_properties(door-step PROPERTIES TIMEOUT 60 LABELS "target;${EAC_TARGET}")
+# The Black-box Tests run the Door on the same pipes.
+set_tests_properties(door-step PROPERTIES TIMEOUT 60 RESOURCE_LOCK door-pipes LABELS "target;${EAC_TARGET}")
