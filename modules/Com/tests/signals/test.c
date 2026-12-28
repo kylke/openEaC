@@ -19,7 +19,8 @@
  *      changes, not when it is written again with the same value.
  *   4. A Command reaches Com: notification, values.
  *   5. 200 ms after the Command without another one: timeout notification,
- *      Request back to its initial value.
+ *      Request back to its initial value (on_timeout = "init"). Tank, received
+ *      with the Command, is lost too, but Level keeps its value ("keep").
  *
  * Any development or runtime error reported to Det fails the Module Test.
  */
@@ -61,6 +62,8 @@ static uint32 ComSignals_ReceivedCount   = 0u;
 static uint32 ComSignals_ReceivedCycle   = 0u;
 static uint32 ComSignals_LostCount       = 0u;
 static uint32 ComSignals_LostCycle       = 0u;
+static uint32 ComSignals_LevelLostCount  = 0u;
+static uint32 ComSignals_LevelLostCycle  = 0u;
 
 /* ---- standing in for PduR -------------------------------------------------- */
 
@@ -98,6 +101,12 @@ void ComSignals_RequestLost(void)
 {
     ComSignals_LostCount++;
     ComSignals_LostCycle = ComSignals_Cycle;
+}
+
+void ComSignals_LevelLost(void)
+{
+    ComSignals_LevelLostCount++;
+    ComSignals_LevelLostCycle = ComSignals_Cycle;
 }
 
 Std_ReturnType ComSignals_DetError(uint16 moduleId, uint8 instanceId, uint8 apiId, uint8 errorId)
@@ -201,6 +210,13 @@ static uint8 ComSignals_Request(void)
     return value;
 }
 
+static uint8 ComSignals_Level(void)
+{
+    uint8 value = 0xFFu;
+    MODULE_TEST_CHECK(Com_ReceiveSignal(ComConf_ComSignal_Level, &value) == E_OK);
+    return value;
+}
+
 static void ComSignals_Step(void)
 {
     ComSignals_TakeSent();
@@ -218,6 +234,8 @@ static void ComSignals_Step(void)
         MODULE_TEST_CHECK(ComSignals_LostCount == 1u);
         MODULE_TEST_CHECK(ComSignals_LostCycle == COM_SIGNALS_TIMEOUT_CYCLES);
         MODULE_TEST_CHECK(ComSignals_Request() == 0u);
+        MODULE_TEST_CHECK(ComSignals_LevelLostCount == 1u);
+        MODULE_TEST_CHECK(ComSignals_Level() == 7u);
         break;
     }
     case COM_SIGNALS_SEND_CYCLE:
@@ -261,6 +279,11 @@ static void ComSignals_Step(void)
         uint8             data[4] = {0x02u, 0x34u, 0x12u, 0x00u};
         const PduInfoType pdu     = {.SduDataPtr = data, .MetaDataPtr = NULL_PTR, .SduLength = 4u};
         Com_RxIndication(ComConf_ComIPdu_Command, &pdu);
+
+        uint8             level = 42u;
+        const PduInfoType tank  = {.SduDataPtr = &level, .MetaDataPtr = NULL_PTR, .SduLength = 1u};
+        Com_RxIndication(ComConf_ComIPdu_Tank, &tank);
+        ComSignals_LevelLostCount = 0u;
         break;
     }
     case COM_SIGNALS_RECEIVE_CYCLE + 1u:
@@ -271,6 +294,7 @@ static void ComSignals_Step(void)
         MODULE_TEST_CHECK(ComSignals_Request() == 2u);
         MODULE_TEST_CHECK(Com_ReceiveSignal(ComConf_ComSignal_Speed, &speed) == E_OK);
         MODULE_TEST_CHECK(speed == 0x1234u);
+        MODULE_TEST_CHECK(ComSignals_Level() == 42u);
         break;
     }
     case COM_SIGNALS_LAST_CYCLE:
@@ -281,6 +305,10 @@ static void ComSignals_Step(void)
         MODULE_TEST_CHECK(ComSignals_LostCount == 3u);
         MODULE_TEST_CHECK(ComSignals_LostCycle == (COM_SIGNALS_RECEIVE_CYCLE + COM_SIGNALS_TIMEOUT_CYCLES));
         MODULE_TEST_CHECK(ComSignals_Request() == 0u);
+        /* Tank is lost too, in the same cycle, but Level keeps its last value. */
+        MODULE_TEST_CHECK(ComSignals_LevelLostCount == 1u);
+        MODULE_TEST_CHECK(ComSignals_LevelLostCycle == ComSignals_LostCycle);
+        MODULE_TEST_CHECK(ComSignals_Level() == 42u);
         MODULE_TEST_CHECK(ComSignals_StatusCount >= 7u);
         ModuleTest_Finish();
     }

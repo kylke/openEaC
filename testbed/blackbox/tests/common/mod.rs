@@ -2,7 +2,8 @@
 //! Black-box Tests of this repository's ECU Applications, played by the Network
 //! Simulator (netsim-core, the tools/netsim submodule). ctest
 //! (blackbox/CMakeLists.txt) sets EAC_TESTBED_DIR (the testbed/ sources) and
-//! EAC_APPS_DIR (the built Applications).
+//! EAC_APPS_DIR (the built Applications), and EAC_DOOR to run the Door's tests on
+//! door-release instead: the same ECU, with the Config of a release.
 #![allow(dead_code)]
 
 use std::ops::Deref;
@@ -157,15 +158,16 @@ impl Drop for Door {
 
 fn start_door(rest_of_bus: bool) -> Door {
     let one = one_door();
-    let directory = apps_dir().join("door");
+    let app = std::env::var("EAC_DOOR").unwrap_or_else(|_| "door".into());
+    let directory = apps_dir().join(&app);
     // The manifest, but for where the Door was built and that it runs right here.
     let mut manifest = manifest::load(&testbed_dir().join("apps/door/door.ecu.json")).unwrap_or_else(|e| panic!("{e}"));
     // A Door that stands still sees no Ctrl-C: it must not outlive an
     // interrupted test, or it would hold its pipes against the next.
-    let run = directory.join("door-run").display().to_string();
+    let run = directory.join(format!("{app}-run")).display().to_string();
     manifest.command = Some(["setpriv", "--pdeathsig", "KILL", &run].map(String::from).to_vec());
-    manifest.step.input = directory.join("door.step.in");
-    manifest.step.output = directory.join("door.step.out");
+    manifest.step.input = directory.join(format!("{app}.step.in"));
+    manifest.step.output = directory.join(format!("{app}.step.out"));
     let network = Network::clone(&door_network());
     let time = SimulationTime { held: true, ..SimulationTime::default() };
     let simulation = Simulation::in_simulation_time(network, vec![(manifest, false)], rest_of_bus, HANG, time).unwrap();

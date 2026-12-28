@@ -13,12 +13,12 @@ static const CanIf_HthConfigType CanIf_Hths[1] = {
 };
 
 static const CanIf_HrhConfigType CanIf_Hrhs[1] = {
-    /* CAN0: Rx Pdus 0 to 0 */
+    /* CAN0: Rx Pdus 0 to 1 */
     {
         .CanIfHrhCanCtrlId     = 0u,
         .CanObjectId           = 1u,
         .RxPduIndexMin         = 0u,
-        .RxPduIndexMaxExcluded = 1u,
+        .RxPduIndexMaxExcluded = 2u,
         .CanIfHrhType          = CANIF_BASIC_CAN,
     },
 };
@@ -71,6 +71,18 @@ static const CanIf_RxPduConfigType CanIf_RxPdus[CANIF_RXPDU_NUMBER] = {
         .CanIfRxPduCanIdMask    = 0x7FFu,
         .CanIfRxPduCanIdType    = CANIF_RX_STANDARD_NO_FD_CAN,
     },
+    /* Tank */
+    {
+        .CanIfRxPduForNM        = FALSE,
+        .RxMetaDataEnable       = FALSE,
+        .UpRxIndicationApiIndex = 0u,
+        .CanIfRxPduHrhId        = 0u,
+        .CanIfUpPduId           = 3u,
+        .CanIfRxPduDlc          = 1u,
+        .CanIfRxPduCanIdMasked  = 0x201u,
+        .CanIfRxPduCanIdMask    = 0x7FFu,
+        .CanIfRxPduCanIdType    = CANIF_RX_STANDARD_NO_FD_CAN,
+    },
 };
 
 /* No buffers: one empty set per partition. */
@@ -92,7 +104,7 @@ static const CanIf_CtrlPbConfigType CanIf_CtrlPbConfig[CANIF_CANCONTROLLER_NUMBE
     /* CAN0 */
     {
         .RxPduIndexMin         = 0u,
-        .RxPduIndexMaxExcluded = 1u,
+        .RxPduIndexMaxExcluded = 2u,
         .TxPduIndexMin         = 0u,
         .TxPduIndexMaxExcluded = 2u,
         .PartitionIndex        = 0u,

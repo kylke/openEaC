@@ -14,12 +14,14 @@ static const PduIdType PduR_RouteIds[PDUR_ROUTINGPATH_MAX] = {
     0u, /* Status (tx) */
     1u, /* Window (tx) */
     2u, /* Command (rx) */
+    3u, /* Tank (rx) */
 };
 
 static const PduR_RoutingPathType PduR_RoutingPaths[PDUR_ROUTINGPATH_MAX] = {
     {.PduDestSum = 1u, .TpRoute = FALSE, .PduRDestPduIdRef = &PduR_RouteIds[0]},
     {.PduDestSum = 1u, .TpRoute = FALSE, .PduRDestPduIdRef = &PduR_RouteIds[1]},
     {.PduDestSum = 1u, .TpRoute = FALSE, .PduRDestPduIdRef = &PduR_RouteIds[2]},
+    {.PduDestSum = 1u, .TpRoute = FALSE, .PduRDestPduIdRef = &PduR_RouteIds[3]},
 };
 
 static const PduR_RoutingTableType PduR_RoutingTable[1] = {
@@ -27,12 +29,14 @@ static const PduR_RoutingTableType PduR_RoutingTable[1] = {
 };
 
 static const PduR_SrcPduType PduR_SrcPdus[PDUR_ROUTINGPATH_MAX] = {
-    /* Status (tx) from Com Pdu 1 */
-    {.PduRSrcPduUpTxConf = TRUE, .BswModuleIndex = 0u, .PduRSrcModulePduIndex = 1u},
-    /* Window (tx) from Com Pdu 2 */
+    /* Status (tx) from Com Pdu 2 */
     {.PduRSrcPduUpTxConf = TRUE, .BswModuleIndex = 0u, .PduRSrcModulePduIndex = 2u},
+    /* Window (tx) from Com Pdu 3 */
+    {.PduRSrcPduUpTxConf = TRUE, .BswModuleIndex = 0u, .PduRSrcModulePduIndex = 3u},
     /* Command (rx) from CanIf Pdu 0 */
     {.PduRSrcPduUpTxConf = FALSE, .BswModuleIndex = 1u, .PduRSrcModulePduIndex = 0u},
+    /* Tank (rx) from CanIf Pdu 1 */
+    {.PduRSrcPduUpTxConf = FALSE, .BswModuleIndex = 1u, .PduRSrcModulePduIndex = 1u},
 };
 
 static const PduR_DestPduType PduR_DestPdus[PDUR_ROUTINGPATH_MAX] = {
@@ -66,6 +70,17 @@ static const PduR_DestPduType PduR_DestPdus[PDUR_ROUTINGPATH_MAX] = {
         .PduRSrcPduRef            = &PduR_RouteIds[2],
         .PduRDestModulePduIndex   = 0u,
         .ConfiguredLength         = 4u,
+        .RouteType                = PDUR_ROUTE_IF_RX_NOBUFFERED,
+        .PduRDestPduDataProvision = PDUR_DIRECT,
+    },
+    /* Tank (rx) to Com Pdu 1 */
+    {
+        .BswModuleIndex           = 0u,
+        .TransmissionConfirmation = FALSE,
+        .PduSrcSum                = 1u,
+        .PduRSrcPduRef            = &PduR_RouteIds[3],
+        .PduRDestModulePduIndex   = 1u,
+        .ConfiguredLength         = 1u,
         .RouteType                = PDUR_ROUTE_IF_RX_NOBUFFERED,
         .PduRDestPduDataProvision = PDUR_DIRECT,
     },

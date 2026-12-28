@@ -121,17 +121,17 @@
 #define COM_MAX_PARTITION_NUMBER             1u
 #define COM_MAX_NUMBER_OF_MAIN_FUNCTION_RX   1u
 #define COM_MAX_NUMBER_OF_MAIN_FUNCTION_TX   1u
-#define COM_MAX_IPDU_NUMBER                  3u
-#define COM_MAX_RXIPDU_NUMBER                1u
+#define COM_MAX_IPDU_NUMBER                  4u
+#define COM_MAX_RXIPDU_NUMBER                2u
 #define COM_MAX_TXIPDU_NUMBER                2u
 #define COM_MAX_IPDUGROUP_NUMBER             2u
-#define COM_MAX_RXIPDUGROUP_NUMBER           1u
+#define COM_MAX_RXIPDUGROUP_NUMBER           2u
 #define COM_MAX_TXIPDUGROUP_NUMBER           2u
-#define COM_MAX_RXIPDUBUFF_SIZE              4u
+#define COM_MAX_RXIPDUBUFF_SIZE              5u
 #define COM_MAX_TXIPDUBUFF_SIZE              10u
-#define COM_MAX_RXSIGNAL_NUMBER              2u
+#define COM_MAX_RXSIGNAL_NUMBER              3u
 #define COM_MAX_TXSIGNAL_NUMBER              5u
-#define COM_MAX_SIGANDGRPSIG_NUMBER          7u
+#define COM_MAX_SIGANDGRPSIG_NUMBER          8u
 #define COM_MAX_RXSIGNALGROUP_NUMBER         0u
 #define COM_MAX_TXSIGNALGROUP_NUMBER         0u
 #define COM_MAX_SIGGROUP_NUMBER              0u
@@ -139,7 +139,7 @@
 #define COM_MAX_TXGROUPSIGNAL_NUMBER         0u
 #define COM_MAX_SIGNALGROUPARRY_NUMBER       0u
 #define COM_MAX_SIGNAL_BOOLBUFF_SIZE 2u
-#define COM_MAX_SIGNAL_8BITBUFF_SIZE 2u
+#define COM_MAX_SIGNAL_8BITBUFF_SIZE 3u
 #define COM_MAX_SIGNAL_16BITBUFF_SIZE 3u
 #define COM_MAX_SIGNAL_32BITBUFF_SIZE 0u
 #define COM_MAX_SIGNAL_64BITBUFF_SIZE 0u
@@ -162,7 +162,7 @@
 #define COM_MAX_SIGNAL_16BIT_SUBSTITUTE_SIZE 0u
 #define COM_MAX_SIGNAL_32BIT_SUBSTITUTE_SIZE 0u
 #define COM_MAX_SIGNAL_64BIT_SUBSTITUTE_SIZE 0u
-#define COM_MAX_RXSIG_TIMEOUT_NUMBER         1u
+#define COM_MAX_RXSIG_TIMEOUT_NUMBER         2u
 #define COM_MAX_RXSIGGRP_TIMEOUT_NUMBER      0u
 #define COM_MAX_TXSIGNAL_TIMEOUT_NUMBER      0u
 #define COM_MAX_TXSIGGRP_TIMEOUT_NUMBER      0u
@@ -206,12 +206,14 @@
 
 /* I-PDU ids: received I-PDUs first, then sent ones. */
 #define ComConf_ComIPdu_Command 0u
-#define ComConf_ComIPdu_Status 1u
-#define ComConf_ComIPdu_Window 2u
+#define ComConf_ComIPdu_Tank 1u
+#define ComConf_ComIPdu_Status 2u
+#define ComConf_ComIPdu_Window 3u
 
 /* Signal ids (Com_ReceiveSignal for received Signals, Com_SendSignal for sent ones). */
 #define ComConf_ComSignal_Request 0u
 #define ComConf_ComSignal_Speed 1u
+#define ComConf_ComSignal_Level 2u
 #define ComConf_ComSignal_Open 0u
 #define ComConf_ComSignal_Locked 1u
 #define ComConf_ComSignal_Angle 2u
@@ -221,6 +223,7 @@
 
 /* Functions of the Application that Com calls (receive() in the Config Source). */
 extern void ComSignals_RequestReceived(void);
+extern void ComSignals_LevelLost(void);
 extern void ComSignals_RequestLost(void);
 
 #endif /* COM_CFG_H */

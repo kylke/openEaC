@@ -54,8 +54,10 @@ each test proves.
 
 `testbed/apps/door/` is an ECU Application: a door ECU that talks to a body controller (the Bcm) over
 CAN. Its Config Source is `config.star`, its code `src/Door.c`, and its network comes from
-`testbed/networks/`. To see it on the bus, use the **Network Simulator**, `netsim`
-([openEaC_netSim](https://github.com/kylke/openEaC_netSim), here as the submodule `tools/netsim`). It
+`testbed/networks/`. `testbed/apps/door-release/` is the same ECU with the Config it would ship with,
+without development error detection. To see the Door on the bus, use the **Network Simulator**,
+`netsim` ([openEaC_netSim](https://github.com/kylke/openEaC_netSim), here as the submodule
+`tools/netsim`). It
 starts the Door, plays the rest of the vehicle around it and prints every Frame, decoded.
 
 netsim runs on the host, not in the container. Install it with cargo (Rust 1.95+), then run it, both
