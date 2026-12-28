@@ -2,21 +2,34 @@
 # SPDX-License-Identifier: Apache-2.0
 """An ECU of the step protocol without an emulator, for adapter.rs.
 
-    ecu.py <pipes> run|crash|restart|refuse|many
+    ecu.py <pipes> run|crash|restart|refuse|many|clean
 
 In each Step it prints "<until ms> <id>:<step in its data> ..." for the Frames it
 got, and sends the Frame 0x120 with the number of the Step. In its Step 100 it
 crashes, or starts again; it starts again in its Step 150 too.
+With `clean` it takes a while to clean up when it is stopped.
 With `many` it is on two buses, sends MANY Frames in each Step, with the same id
-in 11 and in 29 bits, and prints them as "<controller>:<id>[x]:<number>"."""""
+in 11 and in 29 bits, and prints them as "<controller>:<id>[x]:<number>"."""
 import os
+import signal
 import struct
 import sys
+import time
 
 MANY = 5000  # more than a pipe holds
 pipes, mode = sys.argv[1:]
 if mode == "refuse":
     sys.exit("already runs")
+
+
+def clean_up(_signal, _frame):
+    time.sleep(0.3)
+    print("cleaned", flush=True)
+    sys.exit()
+
+
+if mode == "clean":
+    signal.signal(signal.SIGTERM, clean_up)
 for end in (".in", ".out"):
     if not os.path.exists(pipes + end):
         os.mkfifo(pipes + end)

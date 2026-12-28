@@ -373,6 +373,16 @@ fn the_start_waits_for_all_and_says_so() {
     assert_eq!(door.status(), 0);
 }
 
+/// It is not told so often that it never gets to its end.
+#[test]
+fn an_ecu_can_clean_up_when_it_is_stopped() {
+    let Some(bench) = Bench::new("clean") else { return };
+    let mut door = bench.adapter("Door", &bench.folder.ecu("door", "clean"));
+    until("the adapter waits for the start", || door.notes().contains("waiting for"));
+    door.signal("INT");
+    assert_eq!((door.status(), door.printed().as_str()), (0, "cleaned\n"));
+}
+
 #[test]
 fn an_ecu_that_does_not_start_is_an_error() {
     let Some(bench) = Bench::new("refused") else { return };
