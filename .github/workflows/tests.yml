@@ -40,6 +40,11 @@ jobs:
         working-directory: testbed
         run: ../tools/dev cmake --workflow --preset mps2-an386
 
+      # What runs on the Target again, as an ECU would ship it: optimised (-O2).
+      - name: Build optimised and run the tests on the Target
+        working-directory: testbed
+        run: ../tools/dev cmake --workflow --preset mps2-an386-o2
+
       # In the tests' cargo build tree, after them: a Clippy finding hides no test result.
       - name: Clippy (Config Generator, Black-box Tests)
         run: |

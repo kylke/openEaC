@@ -18,10 +18,29 @@
       }
     },
     {
+      "name": "mps2-an386-o2",
+      "inherits": "mps2-an386",
+      "displayName": "QEMU mps2-an386 (Cortex-M4), optimised (-O2)",
+      "binaryDir": "${sourceDir}/build/mps2-an386-o2",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_FLAGS_RELEASE": "-O2"
+      }
+    },
+    {
       "name": "host-mps2-an386",
       "inherits": "mps2-an386",
       "displayName": "QEMU mps2-an386 (Cortex-M4), Host Run: tools installed on the host (adr/0011)",
       "binaryDir": "${sourceDir}/build/host-mps2-an386",
+      "cacheVariables": {
+        "EAC_HOST_RUN": "ON"
+      }
+    },
+    {
+      "name": "host-mps2-an386-o2",
+      "inherits": "mps2-an386-o2",
+      "displayName": "QEMU mps2-an386 (Cortex-M4), optimised (-O2), Host Run",
+      "binaryDir": "${sourceDir}/build/host-mps2-an386-o2",
       "cacheVariables": {
         "EAC_HOST_RUN": "ON"
       }
@@ -33,8 +52,16 @@
       "configurePreset": "mps2-an386"
     },
     {
+      "name": "mps2-an386-o2",
+      "configurePreset": "mps2-an386-o2"
+    },
+    {
       "name": "host-mps2-an386",
       "configurePreset": "host-mps2-an386"
+    },
+    {
+      "name": "host-mps2-an386-o2",
+      "configurePreset": "host-mps2-an386-o2"
     }
   ],
   "testPresets": [
@@ -67,6 +94,16 @@
       }
     },
     {
+      "name": "mps2-an386-o2",
+      "inherits": "mps2-an386",
+      "configurePreset": "mps2-an386-o2",
+      "filter": {
+        "include": {
+          "label": "^mps2-an386$"
+        }
+      }
+    },
+    {
       "name": "host-mps2-an386",
       "inherits": "mps2-an386",
       "configurePreset": "host-mps2-an386"
@@ -80,6 +117,11 @@
       "name": "host-blackbox",
       "inherits": "blackbox",
       "configurePreset": "host-mps2-an386"
+    },
+    {
+      "name": "host-mps2-an386-o2",
+      "inherits": "mps2-an386-o2",
+      "configurePreset": "host-mps2-an386-o2"
     }
   ],
   "workflowPresets": [
@@ -135,6 +177,23 @@
       ]
     },
     {
+      "name": "mps2-an386-o2",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "mps2-an386-o2"
+        },
+        {
+          "type": "build",
+          "name": "mps2-an386-o2"
+        },
+        {
+          "type": "test",
+          "name": "mps2-an386-o2"
+        }
+      ]
+    },
+    {
       "name": "host-mps2-an386",
       "steps": [
         {
@@ -182,6 +241,23 @@
         {
           "type": "test",
           "name": "host-blackbox"
+        }
+      ]
+    },
+    {
+      "name": "host-mps2-an386-o2",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "host-mps2-an386-o2"
+        },
+        {
+          "type": "build",
+          "name": "host-mps2-an386-o2"
+        },
+        {
+          "type": "test",
+          "name": "host-mps2-an386-o2"
         }
       ]
     }
