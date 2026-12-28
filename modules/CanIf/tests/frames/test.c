@@ -17,6 +17,19 @@
  *      dropped and reported to Det (CANIF_E_INVALID_DATA_LENGTH).
  *   6. After CanIf_SetPduMode(OFFLINE), CanIf_Transmit is refused and reported to
  *      Det (CANIF_E_STOPPED).
+ *   7. The controller stopped, asleep, and after a bus-off: CanIf_Transmit is
+ *      refused (CANIF_E_STOPPED) and nothing reaches the driver, CanIf_SetPduMode
+ *      is refused, a frame written but not confirmed is confirmed to PduR with
+ *      E_NOT_OK, once. A frame the driver still receives reaches PduR when
+ *      stopped or after a bus-off, not asleep. Started again, the PDU mode is not
+ *      ONLINE by itself. Nobody above CanIf hears of a bus-off or a mode: CanIf
+ *      has no such layer yet.
+ *   8. In TX_OFFLINE, received Frames still reach PduR; in OFFLINE they do not.
+ *   9. The driver refuses a mode or a frame: so does CanIf, and nothing changes.
+ *  10. A longer frame than its Frame is received whole; a longer PDU is cut to its
+ *      Frame's length, and one longer than 8 bytes is refused and reported.
+ *  11. Wrong arguments, and calls before CanIf_Init, are reported to Det and do
+ *      nothing.
  *
  * A Det report the test does not expect fails it, as does any OS error.
  */
@@ -51,6 +64,8 @@ static CanIfFrames_CallType    CanIfFrames_PduRRx;
 static CanIfFrames_CallType    CanIfFrames_PduRTxConfirmation;
 static uint32                  CanIfFrames_ModeCount = 0u;
 static Can_ControllerStateType CanIfFrames_Mode      = CAN_CS_UNINIT;
+/* What the driver answers. */
+static Std_ReturnType CanIfFrames_DriverResult = E_OK;
 
 static void CanIfFrames_Copy(CanIfFrames_CallType* call, const uint8* data, uint32 length)
 {
@@ -79,6 +94,10 @@ static boolean CanIfFrames_Same(const CanIfFrames_CallType* call, const uint8* d
 
 Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition)
 {
+    if (CanIfFrames_DriverResult != E_OK)
+    {
+        return CanIfFrames_DriverResult;
+    }
     CanIfFrames_ModeCount++;
     CanIfFrames_Mode = Transition;
     /* A real driver indicates the new mode once the controller is in it. */
@@ -88,6 +107,10 @@ Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType T
 
 Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType* PduInfo)
 {
+    if (CanIfFrames_DriverResult != E_OK)
+    {
+        return CanIfFrames_DriverResult;
+    }
     CanIfFrames_Written.count++;
     CanIfFrames_Written.hth   = Hth;
     CanIfFrames_Written.canId = PduInfo->id;
@@ -212,6 +235,301 @@ static void CanIfFrames_Receive(Can_IdType canId, uint8 length, PduIdType pdurId
     MODULE_TEST_CHECK(CanIfFrames_Same(&CanIfFrames_PduRRx, data, length));
 }
 
+/* call, which returns result, is reported to Det by api with error. */
+#define CANIF_FRAMES_REPORTED(api, error, result, call)      \
+    do                                                       \
+    {                                                        \
+        CanIfFrames_ExpectDet((api), (error));               \
+        MODULE_TEST_CHECK((call) == (result));               \
+        MODULE_TEST_CHECK(CanIfFrames_DetExpected == FALSE); \
+    } while (0)
+
+/* The same for a call that returns nothing. */
+#define CANIF_FRAMES_REPORTED_VOID(api, error, call)         \
+    do                                                       \
+    {                                                        \
+        CanIfFrames_ExpectDet((api), (error));               \
+        call;                                                \
+        MODULE_TEST_CHECK(CanIfFrames_DetExpected == FALSE); \
+    } while (0)
+
+static uint8             CanIfFrames_Bytes[8] = {0x10u, 0x20u, 0x30u, 0x40u, 0x50u, 0x60u, 0x70u, 0x80u};
+static const PduInfoType CanIfFrames_TwoBytes = {
+    .SduDataPtr  = CanIfFrames_Bytes,
+    .MetaDataPtr = NULL_PTR,
+    .SduLength   = 2u};
+
+static void CanIfFrames_CheckModes(Can_ControllerStateType controller, CanIf_PduModeType pdu)
+{
+    Can_ControllerStateType controllerMode = CAN_CS_UNINIT;
+    CanIf_PduModeType       pduMode        = CANIF_OFFLINE;
+    MODULE_TEST_CHECK(CanIf_GetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, &controllerMode) == E_OK);
+    MODULE_TEST_CHECK(controllerMode == controller);
+    MODULE_TEST_CHECK(CanIf_GetPduMode(CanIfConf_CanIfCtrlCfg_CAN0, &pduMode) == E_OK);
+    MODULE_TEST_CHECK(pduMode == pdu);
+}
+
+static void CanIfFrames_Online(void)
+{
+    MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_STARTED) == E_OK);
+    MODULE_TEST_CHECK(CanIf_SetPduMode(CanIfConf_CanIfCtrlCfg_CAN0, CANIF_ONLINE) == E_OK);
+    CanIfFrames_CheckModes(CAN_CS_STARTED, CANIF_ONLINE);
+}
+
+static void CanIfFrames_CheckTransmitRefused(void)
+{
+    const uint32 written = CanIfFrames_Written.count;
+    CANIF_FRAMES_REPORTED(
+        CANIF_TRANSMIT_ID,
+        CANIF_E_STOPPED,
+        E_NOT_OK,
+        CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &CanIfFrames_TwoBytes));
+    MODULE_TEST_CHECK(CanIfFrames_Written.count == written);
+}
+
+typedef enum
+{
+    CANIF_FRAMES_STOP,
+    CANIF_FRAMES_SLEEP,
+    CANIF_FRAMES_BUS_OFF
+} CanIfFrames_LeaveType;
+
+/* From online: how the controller leaves STARTED, and what CanIf's modes are then. */
+static void CanIfFrames_Leave(CanIfFrames_LeaveType how, Can_ControllerStateType controller, CanIf_PduModeType pdu)
+{
+    const uint32 confirms = CanIfFrames_PduRTxConfirmation.count;
+
+    /* Written, and not confirmed when the controller stops. */
+    MODULE_TEST_CHECK(CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &CanIfFrames_TwoBytes) == E_OK);
+    MODULE_TEST_CHECK(CanIfFrames_PduRTxConfirmation.count == confirms);
+
+    if (how == CANIF_FRAMES_BUS_OFF)
+    {
+        CanIf_ControllerBusOff(CANIF_FRAMES_CONTROLLER);
+    }
+    else
+    {
+        MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, controller) == E_OK);
+        MODULE_TEST_CHECK(CanIfFrames_Mode == controller);
+    }
+    MODULE_TEST_CHECK(CanIfFrames_PduRTxConfirmation.count == (confirms + 1u));
+    MODULE_TEST_CHECK(CanIfFrames_PduRTxConfirmation.id == PduRConf_PduRDestPdu_TxShort);
+    MODULE_TEST_CHECK(CanIfFrames_PduRTxConfirmation.result == E_NOT_OK);
+    CanIfFrames_CheckModes(controller, pdu);
+
+    CanIfFrames_CheckTransmitRefused();
+    MODULE_TEST_CHECK(CanIf_SetPduMode(CanIfConf_CanIfCtrlCfg_CAN0, CANIF_ONLINE) == E_NOT_OK);
+    CanIfFrames_CheckModes(controller, pdu);
+
+    /* A frame the driver still hands over: CanIf goes by its PDU mode, TX_OFFLINE
+     * when stopped, OFFLINE when asleep. */
+    const uint32 received = CanIfFrames_PduRRx.count;
+    CanIfFrames_Indicate(0x201u, CanIfFrames_Bytes, 1u);
+    MODULE_TEST_CHECK(CanIfFrames_PduRRx.count == (received + ((pdu == CANIF_OFFLINE) ? 0u : 1u)));
+
+    /* A confirmation the driver still gives for that frame is not told twice. */
+    CanIf_TxConfirmation(CanIfConf_CanIfTxPduCfg_TxShort);
+    MODULE_TEST_CHECK(CanIfFrames_PduRTxConfirmation.count == (confirms + 1u));
+}
+
+static void CanIfFrames_ControllerModes(void)
+{
+    ModuleTest_Log("canif-frames: stopped");
+    CanIfFrames_Online();
+    CanIfFrames_Leave(CANIF_FRAMES_STOP, CAN_CS_STOPPED, CANIF_TX_OFFLINE);
+
+    /* Started again, sending waits for the PDU mode. */
+    MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_STARTED) == E_OK);
+    CanIfFrames_CheckModes(CAN_CS_STARTED, CANIF_TX_OFFLINE);
+    CanIfFrames_CheckTransmitRefused();
+    CanIfFrames_Receive(0x200u, 4u, PduRConf_PduRSrcPdu_RxLong);
+
+    ModuleTest_Log("canif-frames: bus-off");
+    CanIfFrames_Online();
+    CanIfFrames_Leave(CANIF_FRAMES_BUS_OFF, CAN_CS_STOPPED, CANIF_TX_OFFLINE);
+    CanIfFrames_Online();
+    CanIfFrames_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, 0x101u, 2u, PduRConf_PduRDestPdu_TxShort);
+
+    ModuleTest_Log("canif-frames: asleep");
+    MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_STOPPED) == E_OK);
+    CanIfFrames_Online();
+    /* A real driver only goes to sleep from STOPPED; CanIf leaves that check to it. */
+    CanIfFrames_Leave(CANIF_FRAMES_SLEEP, CAN_CS_SLEEP, CANIF_OFFLINE);
+    MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_STOPPED) == E_OK);
+    CanIfFrames_CheckModes(CAN_CS_STOPPED, CANIF_TX_OFFLINE);
+
+    ModuleTest_Log("canif-frames: the driver refuses");
+    CanIfFrames_Online();
+    const uint32 confirms    = CanIfFrames_PduRTxConfirmation.count;
+    CanIfFrames_DriverResult = E_NOT_OK;
+    MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_STOPPED) == E_NOT_OK);
+    MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_SLEEP) == E_NOT_OK);
+    MODULE_TEST_CHECK(CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_STARTED) == E_NOT_OK);
+    CanIfFrames_CheckModes(CAN_CS_STARTED, CANIF_ONLINE);
+    MODULE_TEST_CHECK(CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &CanIfFrames_TwoBytes) == E_NOT_OK);
+    CanIfFrames_DriverResult = CAN_BUSY;
+    MODULE_TEST_CHECK(CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &CanIfFrames_TwoBytes) == E_NOT_OK);
+    CanIfFrames_DriverResult = E_OK;
+    /* Neither frame was accepted: neither is confirmed. */
+    CanIf_TxConfirmation(CanIfConf_CanIfTxPduCfg_TxShort);
+    MODULE_TEST_CHECK(CanIfFrames_PduRTxConfirmation.count == confirms);
+}
+
+static void CanIfFrames_PduModes(void)
+{
+    ModuleTest_Log("canif-frames: PDU modes");
+    CanIfFrames_Online();
+    MODULE_TEST_CHECK(CanIf_SetPduMode(CanIfConf_CanIfCtrlCfg_CAN0, CANIF_TX_OFFLINE) == E_OK);
+    CanIfFrames_CheckTransmitRefused();
+    CanIfFrames_Receive(0x201u, 1u, PduRConf_PduRSrcPdu_RxShort);
+
+    MODULE_TEST_CHECK(CanIf_SetPduMode(CanIfConf_CanIfCtrlCfg_CAN0, CANIF_OFFLINE) == E_OK);
+    CanIfFrames_CheckTransmitRefused();
+    const uint32 received = CanIfFrames_PduRRx.count;
+    CanIfFrames_Indicate(0x201u, CanIfFrames_Bytes, 1u);
+    MODULE_TEST_CHECK(CanIfFrames_PduRRx.count == received);
+}
+
+static void CanIfFrames_Lengths(void)
+{
+    ModuleTest_Log("canif-frames: longer than the Frame");
+    CanIfFrames_Online();
+    CanIfFrames_Receive(0x201u, 8u, PduRConf_PduRSrcPdu_RxShort);
+
+    const PduInfoType eight = {.SduDataPtr = CanIfFrames_Bytes, .MetaDataPtr = NULL_PTR, .SduLength = 8u};
+    MODULE_TEST_CHECK(CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &eight) == E_OK);
+    MODULE_TEST_CHECK(CanIfFrames_Same(&CanIfFrames_Written, CanIfFrames_Bytes, 2u));
+    CanIf_TxConfirmation(CanIfFrames_Written.id);
+
+    /* Longer than any CAN frame: refused. */
+    const uint32      written = CanIfFrames_Written.count;
+    const PduInfoType nine    = {.SduDataPtr = CanIfFrames_Bytes, .MetaDataPtr = NULL_PTR, .SduLength = 9u};
+    CANIF_FRAMES_REPORTED(
+        CANIF_TRANSMIT_ID,
+        CANIF_E_DATA_LENGTH_MISMATCH,
+        E_NOT_OK,
+        CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &nine));
+    MODULE_TEST_CHECK(CanIfFrames_Written.count == written);
+}
+
+/* A received frame described wrongly in one way each time. */
+static void CanIfFrames_WrongReception(Can_IdType canId, Can_HwHandleType hoh, uint8 controller, uint8 error)
+{
+    const Can_HwType mailbox = {.CanId = canId, .Hoh = hoh, .ControllerId = controller};
+    CANIF_FRAMES_REPORTED_VOID(CANIF_RXINDICATION_ID, error, CanIf_RxIndication(&mailbox, &CanIfFrames_TwoBytes));
+}
+
+static void CanIfFrames_WrongArguments(void)
+{
+    const uint8             can0           = CanIfConf_CanIfCtrlCfg_CAN0;
+    const uint8             noController   = CANIF_CANCONTROLLER_NUMBER;
+    const Can_HwType        mailbox        = {.CanId = 0x201u, .Hoh = CANIF_FRAMES_HRH, .ControllerId = can0};
+    Can_ControllerStateType controllerMode = CAN_CS_UNINIT;
+    CanIf_PduModeType       pduMode        = CANIF_OFFLINE;
+
+    ModuleTest_Log("canif-frames: wrong arguments");
+    CanIfFrames_Online();
+    const uint32 modes    = CanIfFrames_ModeCount;
+    const uint32 written  = CanIfFrames_Written.count;
+    const uint32 received = CanIfFrames_PduRRx.count;
+    const uint32 confirms = CanIfFrames_PduRTxConfirmation.count;
+
+    CANIF_FRAMES_REPORTED(
+        CANIF_SETCONTROLLER_MODE_ID,
+        CANIF_E_PARAM_CONTROLLERID,
+        E_NOT_OK,
+        CanIf_SetControllerMode(noController, CAN_CS_STOPPED));
+    CANIF_FRAMES_REPORTED(
+        CANIF_SETCONTROLLER_MODE_ID,
+        CANIF_E_PARAM_CTRLMODE,
+        E_NOT_OK,
+        CanIf_SetControllerMode(can0, CAN_CS_UNINIT));
+    CANIF_FRAMES_REPORTED(
+        CANIF_GETCONTROLLER_MODE_ID,
+        CANIF_E_PARAM_CONTROLLERID,
+        E_NOT_OK,
+        CanIf_GetControllerMode(noController, &controllerMode));
+    CANIF_FRAMES_REPORTED(
+        CANIF_GETCONTROLLER_MODE_ID,
+        CANIF_E_PARAM_POINTER,
+        E_NOT_OK,
+        CanIf_GetControllerMode(can0, NULL_PTR));
+    CANIF_FRAMES_REPORTED(
+        CANIF_SETPDUMODE_ID,
+        CANIF_E_PARAM_CONTROLLERID,
+        E_NOT_OK,
+        CanIf_SetPduMode(noController, CANIF_OFFLINE));
+    CANIF_FRAMES_REPORTED(
+        CANIF_SETPDUMODE_ID,
+        CANIF_E_PARAM_PDU_MODE,
+        E_NOT_OK,
+        CanIf_SetPduMode(can0, (CanIf_PduModeType)99u));
+    CANIF_FRAMES_REPORTED(
+        CANIF_GETPDUMODE_ID,
+        CANIF_E_PARAM_CONTROLLERID,
+        E_NOT_OK,
+        CanIf_GetPduMode(noController, &pduMode));
+    CANIF_FRAMES_REPORTED(CANIF_GETPDUMODE_ID, CANIF_E_PARAM_POINTER, E_NOT_OK, CanIf_GetPduMode(can0, NULL_PTR));
+
+    CANIF_FRAMES_REPORTED(
+        CANIF_TRANSMIT_ID,
+        CANIF_E_INVALID_TXPDUID,
+        E_NOT_OK,
+        CanIf_Transmit(CANIF_TXPDU_NUMBER, &CanIfFrames_TwoBytes));
+    CANIF_FRAMES_REPORTED(
+        CANIF_TRANSMIT_ID,
+        CANIF_E_PARAM_POINTER,
+        E_NOT_OK,
+        CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, NULL_PTR));
+
+    CANIF_FRAMES_REPORTED_VOID(CANIF_TXCONFIRMATION_ID, CANIF_E_PARAM_LPDU, CanIf_TxConfirmation(CANIF_TXPDU_NUMBER));
+    CANIF_FRAMES_REPORTED_VOID(
+        CANIF_CONTROLLERBUSOFF_ID,
+        CANIF_E_PARAM_CONTROLLERID,
+        CanIf_ControllerBusOff(noController));
+    CANIF_FRAMES_REPORTED_VOID(
+        CANIF_CONTROLLERMODEINDICATION_ID,
+        CANIF_E_PARAM_CONTROLLERID,
+        CanIf_ControllerModeIndication(noController, CAN_CS_STOPPED));
+
+    CANIF_FRAMES_REPORTED_VOID(
+        CANIF_RXINDICATION_ID,
+        CANIF_E_PARAM_POINTER,
+        CanIf_RxIndication(NULL_PTR, &CanIfFrames_TwoBytes));
+    CANIF_FRAMES_REPORTED_VOID(CANIF_RXINDICATION_ID, CANIF_E_PARAM_POINTER, CanIf_RxIndication(&mailbox, NULL_PTR));
+    CanIfFrames_WrongReception(0x800u, CANIF_FRAMES_HRH, can0, CANIF_E_PARAM_CANID); /* standard ids have 11 bits */
+    CanIfFrames_WrongReception(0x201u, CANIF_FRAMES_HTH, can0, CANIF_E_PARAM_HOH);
+    CanIfFrames_WrongReception(0x201u, 99u, can0, CANIF_E_PARAM_HOH);
+    CanIfFrames_WrongReception(0x201u, CANIF_FRAMES_HRH, noController, CANIF_E_PARAM_CONTROLLERID);
+
+    /* None of them did anything. */
+    MODULE_TEST_CHECK(CanIfFrames_ModeCount == modes);
+    MODULE_TEST_CHECK(CanIfFrames_Written.count == written);
+    MODULE_TEST_CHECK(CanIfFrames_PduRRx.count == received);
+    MODULE_TEST_CHECK(CanIfFrames_PduRTxConfirmation.count == confirms);
+    CanIfFrames_CheckModes(CAN_CS_STARTED, CANIF_ONLINE);
+}
+
+static void CanIfFrames_BeforeInit(void)
+{
+    ModuleTest_Log("canif-frames: before CanIf_Init");
+    CANIF_FRAMES_REPORTED(
+        CANIF_SETCONTROLLER_MODE_ID,
+        CANIF_E_UNINIT,
+        E_NOT_OK,
+        CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_CAN0, CAN_CS_STARTED));
+    CANIF_FRAMES_REPORTED(
+        CANIF_TRANSMIT_ID,
+        CANIF_E_UNINIT,
+        E_NOT_OK,
+        CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &CanIfFrames_TwoBytes));
+    CanIfFrames_WrongReception(0x201u, CANIF_FRAMES_HRH, CANIF_FRAMES_CONTROLLER, CANIF_E_UNINIT);
+    CANIF_FRAMES_REPORTED_VOID(CANIF_INIT_ID, CANIF_E_PARAM_POINTER, CanIf_Init(NULL_PTR));
+    MODULE_TEST_CHECK(CanIfFrames_ModeCount == 0u);
+    MODULE_TEST_CHECK(CanIfFrames_Written.count == 0u);
+    MODULE_TEST_CHECK(CanIfFrames_PduRRx.count == 0u);
+}
+
 int main(void)
 {
     ModuleTest_Log("canif-frames: starting OS");
@@ -228,6 +546,7 @@ TASK(TaskMain)
 
     Det_Init(&Det_Config);
     Det_Start();
+    CanIfFrames_BeforeInit();
     CanIf_Init(&CanIf_InitCfgSet);
 
     ModuleTest_Log("canif-frames: starting the controller");
@@ -262,6 +581,11 @@ TASK(TaskMain)
     MODULE_TEST_CHECK(CanIf_Transmit(CanIfConf_CanIfTxPduCfg_TxShort, &info) == E_NOT_OK);
     MODULE_TEST_CHECK(CanIfFrames_DetExpected == FALSE);
     MODULE_TEST_CHECK(CanIfFrames_Written.count == written);
+
+    CanIfFrames_ControllerModes();
+    CanIfFrames_PduModes();
+    CanIfFrames_Lengths();
+    CanIfFrames_WrongArguments();
 
     ModuleTest_Finish();
 }
