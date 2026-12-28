@@ -18,7 +18,7 @@ static uint32 Os_TaskStack_Os_IdleTask_Core0[256U] __attribute__((aligned(8)));
 const Os_TaskCfgType Os_TaskCfg[CFG_TASK_MAX] = {
     [TaskWaiter] =
         {
-            .EventAccessMask   = EvWake,
+            .EventAccessMask   = EvWake | Tick,
             .TaskEntry         = &Os_TaskEntry_TaskWaiter,
             .TaskStack         = OS_CFG_STACK(Os_TaskStack_TaskWaiter),
             .TaskActivation    = 1U,

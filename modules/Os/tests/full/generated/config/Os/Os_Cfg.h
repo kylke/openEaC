@@ -49,8 +49,8 @@ typedef uint16 SpinlockIdType;
 #define CFG_TASK_MAX                   4U /* incl. idle task */
 #define CFG_EXTENDED_TASK_MAX          1U
 #define CFG_PRIORITY_MAX               4U
-#define CFG_EVENT_MAX                  1U
-#define CFG_EVENT_COUNT_FOR_TASK_MAX   1U
+#define CFG_EVENT_MAX                  2U
+#define CFG_EVENT_COUNT_FOR_TASK_MAX   2U
 #define CFG_COUNTER_MAX                1U
 #define CFG_ALARM_MAX                  1U
 #define CFG_AUTO_ALARM_MAX             0U

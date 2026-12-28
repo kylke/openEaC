@@ -7,7 +7,8 @@
 
 os(startup_hook = True, shutdown_hook = True, error_hook = True, pretask_hook = True, posttask_hook = True, tick_us = 1000)
 
-task(name = "TaskWaiter", priority = 1, autostart = True, events = ["EvWake"])
+# Tick: also a parameter of the kernel's GetAlarm(), which must still compile.
+task(name = "TaskWaiter", priority = 1, autostart = True, events = ["EvWake", "Tick"])
 task(name = "TaskHigh", priority = 3)
 task(name = "TaskPeriodic", priority = 2)
 
