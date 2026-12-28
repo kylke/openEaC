@@ -120,6 +120,13 @@ def sent_frame(text):
     return can_frame(can_id, data), period_ms
 
 
+def write(line):
+    try:
+        print(line, flush=True)
+    except BrokenPipeError:  # nobody reads any more (| head)
+        os._exit(0)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Let an ECU Application run, without the Network Simulator.")
     parser.add_argument("app", type=pathlib.Path, help="<build>/apps/<app>, where the ECU's pipes are")
@@ -128,20 +135,20 @@ def main():
     app = args.app.resolve()
     if not (app / f"{app.name}.elf").exists():
         parser.error(f"no {app.name}.elf in {app}: build it first")
-    # The ECU's script makes the pipes; opening them waits for the ECU.
-    while not (app / f"{app.name}.step.in").exists() or not (app / f"{app.name}.step.out").exists():
-        time.sleep(0.05)
-    clock = ClockSide(app)
     try:
+        # The ECU's script makes the pipes; opening them waits for the ECU.
+        while not (app / f"{app.name}.step.in").exists() or not (app / f"{app.name}.step.out").exists():
+            time.sleep(0.05)
+        clock = ClockSide(app)
         version, _, now_ns = clock.take_over()
         if version != PROTOCOL_VERSION:
             sys.exit(f"clock_side.py: the ECU speaks version {version} of the step protocol, not {PROTOCOL_VERSION}")
         for ms in itertools.count(now_ns // MS):
             frames = b"".join(record for record, period_ms in args.frame if ms % period_ms == 0)
             for time_us, can_id, data in clock.step((ms + 1) * MS, frames)[0]:
-                print(f"{time_us / 1000:.3f} {can_id:#05x} {data}", flush=True)
+                write(f"{time_us / 1000:.3f} {can_id:#05x} {data}")
     except (EOFError, BrokenPipeError):
-        print("the ECU ended", flush=True)
+        write("the ECU ended")
     except KeyboardInterrupt:
         pass
 

@@ -113,7 +113,7 @@ Add the Module to an ECU Application (`testbed/apps/*`) when it changes what the
 ### A new Target
 
 `testbed/targets/<target>/` holds:
-- `target.cmake`: CPU flags, `eac::target_platform` (`Platform_Types.h`), `eac::target_os` (Port and MCU Layer), `eac::target_can` (CAN driver), runtime and emulator (`eac_target_ecu_emulator()`: how an ECU Application is started, one Step at a time).
+- `target.cmake`: CPU flags, `eac::target_platform` (`Platform_Types.h`), `eac::target_os` (Port and MCU Layer), `eac::target_can` (CAN driver), runtime and emulator (`eac_target_ecu_emulator()`: how an ECU Application is started, one Step at a time; `eac_target_debug_emulator()`: the same for a run under gdb).
 - `target.star`: the Target Description, with the `step_timer_irq` its CAN driver needs (Simulation time). C code gets its numbers from there, not a copy of them: on `mps2-an386` through `Target_Numbers.h`, which `target.cmake` writes.
 - `mcal/`: drivers.
 - `tests/`: tests of the Target's own code.
@@ -178,7 +178,7 @@ These differences are meant:
 
 What a change needs:
 
-- **The step protocol** (`spec/step-protocol.md`): the spec and its test vectors first, then the CAN driver (`CanSim`) and the adapter in the same change, then netsim with its copy of the spec. The tests of all three read the vectors.
+- **The step protocol** (`spec/step-protocol.md`): the spec and its test vectors first, then the CAN driver (`CanSim`), `tools/clock_side.py` and the adapter in the same change, then netsim with its copy of the spec. The tests of the driver, the adapter and netsim read the vectors.
 - **The ECU Manifest's format** is netsim's (its `spec/ecu-manifest.md`): netsim first, then the adapter and the ECU Applications' manifests. The adapter refuses a format it does not know.
 - **Another SIL Kit version:** the version and checksum in both CI workflows (`.github/workflows/silkit-adapter.yml` here, `tests.yml` in netsim). For a new major version also compare both `api.rs` with SIL Kit's `silkit/capi/*.h`.
 - **A bug in one:** a test there that fails without the fix, then try the same in the other, with the same kind of test. That is how the ECU that lost its `SIGTERM` was found in both.

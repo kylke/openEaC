@@ -7,7 +7,8 @@ little (the Target's mcal/README.md, Debugging).
     gdb.py <build>/apps/door"""
 import os
 import pathlib
-import socket
+import re
+import signal
 import subprocess
 import sys
 
@@ -29,36 +30,45 @@ COMMANDS = [
 ]
 
 
-def free_port():
-    with socket.socket() as s:
-        s.bind(("", 0))
-        return s.getsockname()[1]
+def communicate(gdb):
+    """What gdb and the ECU write. An ECU left running would hold the Door's pipes: when it
+    takes too long, SIGTERM to the script and gdb, and the script ends the emulator."""
+    try:
+        console = gdb.communicate(timeout=40)[0]
+    except subprocess.TimeoutExpired:
+        os.killpg(gdb.pid, signal.SIGTERM)
+        print(gdb.communicate(timeout=10)[0])
+        sys.exit("gdb.py: gdb did not end within 40 s")
+    print(console)
+    return console
 
 
 def main():
     clock = subprocess.Popen(
         [sys.executable, CLOCK_SIDE, APP, "--frame", "0x200:01000000:50"], stdout=subprocess.PIPE, text=True
     )
+    gdb = subprocess.Popen(
+        [APP / "door-debug", "-batch", *(arg for command in COMMANDS for arg in ("-ex", command))],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    )
     try:
-        gdb = subprocess.run(
-            [APP / "door-debug", "-batch", *(arg for command in COMMANDS for arg in ("-ex", command))],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            timeout=40,
-            env={**os.environ, "EAC_GDB_PORT": str(free_port())},
-        )
-        print(gdb.stdout)
+        console = communicate(gdb)
         # The clock side ends with the ECU.
         trace = clock.communicate(timeout=10)[0]
     finally:
         clock.kill()
     print(trace)
     assert gdb.returncode == 0, gdb.returncode
-    assert "$1 = 4\n" in gdb.stdout, "the Frame's length is not shown"
-    assert "#0  Com_RxIndication (" in gdb.stdout, "no stop in Com_RxIndication"
-    assert "breakpoint already hit 9 times" in gdb.stdout, "it did not run on"
+    assert "$1 = 4\n" in console, "the Frame's length is not shown"
+    _, stop, after = console.partition("#0  Com_RxIndication (")
+    assert stop, "no stop in Com_RxIndication"
+    # "0x... in PduR_...(": without the address when it is the first of a line's.
+    assert re.search(r"^(0x\w+ in )?PduR_\w+ \(", after, re.MULTILINE), "finish did not return to PduR"
+    assert "breakpoint already hit 9 times" in console, "it did not run on"
     *frames, end = trace.splitlines()
     assert end == "the ECU ended", end
     status = [line.split()[2] for line in frames if line.split()[1] == "0x120"]

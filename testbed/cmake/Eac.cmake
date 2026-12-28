@@ -76,8 +76,8 @@ endfunction()
 # runs until stopped. While it stands still, only SIGKILL ends it, not Ctrl-C.
 # Builds <name>.elf for the current Target, plus:
 #   run-<name>    run it in the emulator (console on the terminal)
-#   <name>-debug  script next to the ELF: start the emulator paused and attach gdb, on
-#                 TCP port 1234 (EAC_GDB_PORT to choose another); arguments go to gdb
+#   <name>-debug  script next to the ELF: start the emulator paused and attach gdb;
+#                 arguments go to gdb
 #   <name>-run    (ECU Application) script next to the ELF: run it in the emulator,
 #                 console on stdout; what the Network Simulator and the Black-box
 #                 Tests start. It creates the pipes if missing, and refuses a second
