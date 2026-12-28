@@ -148,7 +148,44 @@ Push netsim first, then `git -C tools/netsim fetch && git -C tools/netsim checko
 - the `starlark` version in `generator/Cargo.lock`
 - the ECU Manifests
 
-The SIL Kit Adapter (`silkit-adapter/`) reads the first and the last too: a change to either changes it as well.
+The SIL Kit Adapter (`silkit-adapter/`) reads the first and the last too: a change to either changes it as well (next section).
+
+### Changing the SIL Kit Adapter, or its counterpart in netsim
+
+Both programs run an ECU and join SIL Kit, and each has its own code for it, so that neither needs the other (`adr/0014`). **Whoever changes one of these parts looks at the other in the same piece of work**, and says in the pull request what was found there, also when nothing had to change:
+
+| What | Adapter (`silkit-adapter/src/`) | netsim (`rust/`) | How alike |
+|---|---|---|---|
+| SIL Kit's functions and structs | `api.rs` | `netsim-silkit/src/api.rs` | a copy, but for names in texts and comments |
+| The step protocol's records | `step.rs` | `netsim-core/src/step.rs` | the same rules, written twice |
+| The step pipes: whole writes, the lock | `ecu.rs` | `netsim-core/src/step.rs` | the same rules, written twice |
+| Reading an ECU Manifest | `ecu.rs` | `netsim-core/src/manifest.rs` | the adapter checks only what it reads |
+| Starting and stopping the ECU | `ecu.rs` | `netsim-core/src/ecu.rs`, `sys.rs` | the same behaviour, but see below |
+| Which Frames from SIL Kit are taken | `silkit.rs` | `netsim-silkit/src/lib.rs`, `netsim-core/src/simulation/run/outside.rs` | the same rules, written twice |
+| SIL Kit's clock, and lost programs | `silkit.rs`, `main.rs` | `netsim-silkit/src/clock.rs` | the same behaviour, built differently |
+| The order of the Frames in a Step | `main.rs` | `netsim-core/src/simulation/run/clock.rs` | the same for Frames from SIL Kit; netsim adds its own ECUs and the Rest of Bus |
+
+This finds a difference between the two `api.rs`; only names, texts and comments may differ:
+
+```
+diff <(rustfmt --edition 2021 --emit stdout --config-path silkit-adapter < tools/netsim/rust/netsim-silkit/src/api.rs) silkit-adapter/src/api.rs
+```
+
+These differences are meant:
+
+- The ECU does not inherit SIL Kit's connections: the adapter starts it before it joins; netsim, which starts several after joining, closes them for each command.
+- netsim also has the Rest of Bus, the Trace, real-time speed and `--attach`. They do not come to the adapter by themselves (`adr/0014`).
+
+What a change needs:
+
+- **The step protocol** (`spec/step-protocol.md`): the spec and its test vectors first, then the CAN driver (`CanSim`) and the adapter in the same change, then netsim with its copy of the spec. The tests of all three read the vectors.
+- **The ECU Manifest's format** is netsim's (its `spec/ecu-manifest.md`): netsim first, then the adapter and the ECU Applications' manifests. The adapter refuses a format it does not know.
+- **Another SIL Kit version:** the version and checksum in both CI workflows (`.github/workflows/silkit-adapter.yml` here, `tests.yml` in netsim). For a new major version also compare both `api.rs` with SIL Kit's `silkit/capi/*.h`.
+- **A bug in one:** a test there that fails without the fix, then try the same in the other, with the same kind of test. That is how the ECU that lost its `SIGTERM` was found in both.
+
+Done means: the adapter's tests pass with `SILKIT_ADAPTER_REQUIRE_ALL=1`, netsim's with `NETSIM_REQUIRE_SILKIT=1` and `NETSIM_REQUIRE_OPENEAC=1`, and `tools/netsim` names the netsim that has its part.
+
+Should the copies become a burden, share `api.rs` first, as a small crate of its own: it is the only real copy, and knows neither openEaC nor netsim. When the adapter moves to its own repository, this section moves with it.
 
 ## Keeping it healthy
 
