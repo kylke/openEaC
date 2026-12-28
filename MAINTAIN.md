@@ -10,7 +10,7 @@ The rules that hold for every change:
 - Follow AUTOSAR's features, not its parameters one by one (`adr/0006`).
 - Validation comes before Generation (`adr/0012`): every constraint is a Rule with a test that makes it fail.
 - Generated Configs are committed and never edited by hand.
-- Done means the full `../tools/dev cmake --workflow --preset mps2-an386` in `testbed/` passes. A Host Run is not the reference.
+- Done means the full `../tools/dev cmake --workflow --preset mps2-an386` in `testbed/` passes, and so does `mps2-an386-o2`, the tests on the Target built optimised. A Host Run is not the reference.
 
 ## Adding an AUTOSAR Module
 
@@ -118,7 +118,7 @@ Add the Module to an ECU Application (`testbed/apps/*`) when it changes what the
 - `mcal/`: drivers.
 - `tests/`: tests of the Target's own code.
 
-Add `CMakePresets.json` presets, and add `tools/container/Containerfile` ARGs for any new tool. Every Module Test must pass on it.
+Add `CMakePresets.json` presets (one optimised, as `mps2-an386-o2`), and add `tools/container/Containerfile` ARGs for any new tool. Every Module Test must pass on it.
 
 ### A new ECU Application
 
