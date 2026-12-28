@@ -35,3 +35,11 @@ set_tests_properties(blackbox PROPERTIES
     TIMEOUT 120
     RESOURCE_LOCK door-pipes # door-step runs the Door on the same ones
     ENVIRONMENT "EAC_TESTBED_DIR=${PROJECT_SOURCE_DIR};EAC_APPS_DIR=${PROJECT_BINARY_DIR}/apps")
+
+# The Door's tests again, on the Door with the Config of a release (apps/door-release).
+eac_add_test(NAME blackbox-door-release NEEDS ${EAC_TARGET_EMULATOR_TOOL}
+    COMMAND "${EAC_CARGO}" test --quiet ${_eac_blackbox_cargo} --test door)
+set_tests_properties(blackbox-door-release PROPERTIES
+    LABELS "blackbox;${EAC_TARGET}"
+    TIMEOUT 120
+    ENVIRONMENT "EAC_TESTBED_DIR=${PROJECT_SOURCE_DIR};EAC_APPS_DIR=${PROJECT_BINARY_DIR}/apps;EAC_DOOR=door-release")

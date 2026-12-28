@@ -75,7 +75,7 @@
 #define CANIF_TRCV_NUMBER               0u
 #define CANIF_CANTRCVID2INDEX_NUMBER    0u
 #define CANIF_TXPDU_NUMBER              2u
-#define CANIF_RXPDU_NUMBER              1u
+#define CANIF_RXPDU_NUMBER              2u
 #define CANIF_MAX_TXPDU_NUMBER          CANIF_TXPDU_NUMBER
 #define CANIF_MAX_RXPDU_NUMBER          CANIF_RXPDU_NUMBER
 #define CANIF_UPTXCONFIRMATION_API_NUMBER  1u
@@ -110,6 +110,7 @@
 
 /* Rx Pdu ids. */
 #define CanIfConf_CanIfRxPduCfg_Command 0u
+#define CanIfConf_CanIfRxPduCfg_Tank 1u
 
 /* Controller ids for CanIf_SetControllerMode and CanIf_SetPduMode. */
 #define CanIfConf_CanIfCtrlCfg_CAN0 0u

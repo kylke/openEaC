@@ -43,7 +43,7 @@
 
 /* Sizes. A routing path per source Pdu; as many destination Pdus. */
 #define PDUR_BSW_MODULE_SUM               2u
-#define PDUR_ROUTINGPATH_MAX              3u
+#define PDUR_ROUTINGPATH_MAX              4u
 #define PDUR_ROUTINGPATH_MAX_ALL_V        PDUR_ROUTINGPATH_MAX
 #define PDUR_ROUTING_PATH_GROUP_MAX       0u
 #define PDUR_ROUTING_PATH_GROUP_MAX_ALL_V 0u
@@ -60,10 +60,12 @@
 #define PduRConf_PduRSrcPdu_Status 0u
 #define PduRConf_PduRSrcPdu_Window 1u
 #define PduRConf_PduRSrcPdu_Command 2u
+#define PduRConf_PduRSrcPdu_Tank 3u
 
 /* Destination Pdu ids (PduR_CanIfTxConfirmation). */
 #define PduRConf_PduRDestPdu_Status 0u
 #define PduRConf_PduRDestPdu_Window 1u
 #define PduRConf_PduRDestPdu_Command 2u
+#define PduRConf_PduRDestPdu_Tank 3u
 
 #endif /* PDUR_CFG_H */

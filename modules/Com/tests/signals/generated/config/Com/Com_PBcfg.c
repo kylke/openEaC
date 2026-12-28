@@ -34,6 +34,27 @@ static const Com_RxIPduType Com_RxIPdus[COM_MAX_RXIPDU_NUMBER] = {
         .ComIPduSignalProcessing    = COM_DEFERRED,
         .ComIPduType                = COM_PDU_NORMAL,
     },
+    /* Tank */
+    {
+        .IPduNoDynSignalLength      = 1u,
+        .IPduMaxDynSignalLength     = 0u,
+        .RxIPduDMFirstTimeout       = 20u,
+        .RxIPduDMTimeout            = 20u,
+        .IpduPartitionId            = 0u,
+        .RxMainfunctionId           = 0u,
+        .RxIPduBufIndex             = 4u,
+        .IpduSignalRefStartId       = 2u,
+        .IPduSignalsRefEndId        = 3u,
+        .IPduGroupsRefStartId       = 1u,
+        .IPduGroupsRefEndId         = 2u,
+        .IPduSignalsTimeoutRefStartId = 1u,
+        .IPduSignalsTimeoutRefEndId   = 2u,
+        .IPduSignalGroupsRefStartId = 0u,
+        .IPduSignalGroupsRefEndId   = 0u,
+        .MetaDataLength             = 0u,
+        .ComIPduSignalProcessing    = COM_DEFERRED,
+        .ComIPduType                = COM_PDU_NORMAL,
+    },
 };
 
 static const Com_RxSignalType Com_RxSignals[COM_MAX_RXSIGNAL_NUMBER] = {
@@ -69,10 +90,27 @@ static const Com_RxSignalType Com_RxSignals[COM_MAX_RXSIGNAL_NUMBER] = {
         .ComSignalType             = COM_UINT16,
         .ComSignalEndianness       = COM_LITTLE_ENDIAN,
     },
+    /* Level */
+    {
+        .ComNotification           = NULL_PTR,
+        .SignalInitValueId         = 1u,
+        .ComSignalLength           = 0u,
+        .SignalDataInitValueLength = 0u,
+        .GWSignalBufferId          = COM_UNUSED_UINT16,
+        .RxMainfunctionId          = 0u,
+        .SigLsbBytePos             = 0u,
+        .IpduRefIndex              = 1u,
+        .SignalPosInByte           = 0u,
+        .ComBitSize                = 8u,
+        .ComSignalByteLength       = 1u,
+        .ComSignalType             = COM_UINT8,
+        .ComSignalEndianness       = COM_LITTLE_ENDIAN,
+    },
 };
 
 static const Com_RxIPduRunTimeStateType Com_RxIpduInitState_Rx0[COM_MAX_RXIPDU_NUMBER] = {
     {.RxIpduLength = 4u, .RxIpduBaseDMTimeout = 0u, .RxOffset = 0u, .RxIpduRTStFlag = 0u, .RxIpduDMFlag = 0u},
+    {.RxIpduLength = 1u, .RxIpduBaseDMTimeout = 0u, .RxOffset = 0u, .RxIpduRTStFlag = 0u, .RxIpduDMFlag = 0u},
 };
 
 static const Com_RxIPduRunTimeStateType* const Com_RxIpduInitState[COM_MAX_NUMBER_OF_MAIN_FUNCTION_RX] = {
@@ -82,6 +120,7 @@ static const Com_RxIPduRunTimeStateType* const Com_RxIpduInitState[COM_MAX_NUMBE
 /* Rx I-PDU bytes with every Signal at its initial value. */
 static const uint8 Com_RxIpduInitValue_Rx0[COM_MAX_RXIPDUBUFF_SIZE] = {
 0u, 0u, 0u, 0u, /* Command */
+7u, /* Tank */
 };
 
 static const uint8* const Com_RxIpduInitValue[COM_MAX_NUMBER_OF_MAIN_FUNCTION_RX] = {Com_RxIpduInitValue_Rx0};
@@ -90,6 +129,7 @@ static const Com_RxIpduBufIdType Com_RxIpduBufferSize[COM_MAX_NUMBER_OF_MAIN_FUN
 
 static const Com_RxIpduGroupIdType Com_RxIpduGroupRef[COM_MAX_RXIPDUGROUP_NUMBER] = {
     ComConf_ComIPduGroup_Rx, /* Command */
+    ComConf_ComIPduGroup_Rx, /* Tank */
 };
 
 /* Tx I-PDUs (to PduR), each with its Signals and transmission mode. */
@@ -195,7 +235,7 @@ static const Com_TxSignalType Com_TxSignals[COM_MAX_TXSIGNAL_NUMBER] = {
     },
     /* Temp */
     {
-        .SignalInitValueId         = 1u,
+        .SignalInitValueId         = 2u,
         .ComSignalLength           = 0u,
         .SignalDataInitValueLength = 0u,
         .TxMainfunctionId          = 0u,
@@ -272,12 +312,13 @@ static const Com_InitValueSignalIdType Com_SignalBoolInitValueSize[COM_MAX_PARTI
 
 static const uint8 Com_Signal8BitInitValue_P0[COM_MAX_SIGNAL_8BITBUFF_SIZE] = {
     0x0u, /* Request */
+    0x7u, /* Level */
     0xd8u, /* Temp */
 };
 static const uint8* const Com_Signal8BitInitValue[COM_MAX_PARTITION_NUMBER] = {Com_Signal8BitInitValue_P0};
 /* Bytes to copy into the value buffer; no Rx group signal shadow buffer. */
 static const Com_InitValueSignalIdType Com_Signal8BitInitValueSize[COM_MAX_PARTITION_NUMBER] = {
-    {.bufferSize = 2u, .rxGroupSignalEndId = COM_UNUSED_UINT16},
+    {.bufferSize = 3u, .rxGroupSignalEndId = COM_UNUSED_UINT16},
 };
 
 static const uint16 Com_SignalBit16InitValue_P0[COM_MAX_SIGNAL_16BITBUFF_SIZE] = {
@@ -315,18 +356,22 @@ static const Com_TxModeAndSignalFilterPtrType Com_TxModeAndSignalFilter = {
 /* Received Signals with a timeout: the I-PDU monitors the shortest one of its Signals. */
 static const uint16 Com_RxSignalTimeoutVal[COM_MAX_RXSIG_TIMEOUT_NUMBER] = {
     20u, /* Request */
+    20u, /* Level */
 };
 
 static const uint16 Com_TimeoutRxSignalId[COM_MAX_RXSIG_TIMEOUT_NUMBER] = {
     0u, /* Request */
+    2u, /* Level */
 };
 
 static const Com_RxDataTimeoutActionType Com_RxSignalTimeoutAction[COM_MAX_RXSIG_TIMEOUT_NUMBER] = {
     COM_TIMEOUT_ACTION_REPLACE, /* Request */
+    COM_TIMEOUT_ACTION_NONE, /* Level */
 };
 
 static const Com_RxTimeoutNotificationType Com_RxSignalTimeoutNotification[COM_MAX_RXSIG_TIMEOUT_NUMBER] = {
     ComSignals_RequestLost, /* Request */
+    ComSignals_LevelLost, /* Level */
 };
 
 static const Com_SignalTimeoutType Com_SignalTimeout = {

@@ -28,5 +28,9 @@ NETWORK = network(
             signal(name = "Request", start_bit = 0, bits = 2, receivers = {"Unit": receiver(timeout_ms = 200)}),
             signal(name = "Speed", start_bit = 8, bits = 16, receivers = ["Unit"]),
         ]),
+        # Received once, then lost: Level keeps its value.
+        frame(name = "Tank", bus = "Bus", id = 0x201, sender = "Peer", length = 1, send = "periodic", period_ms = 50, signals = [
+            signal(name = "Level", start_bit = 0, bits = 8, init = 7, receivers = {"Unit": receiver(timeout_ms = 200)}),
+        ]),
     ],
 )

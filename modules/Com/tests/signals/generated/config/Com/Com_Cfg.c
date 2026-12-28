@@ -61,7 +61,7 @@ boolean* Com_SignalBoolRuntimeBuff[COM_MAX_PARTITION_NUMBER] = {Com_SignalBoolRu
 #define COM_STOP_SEC_VAR_INIT_UNSPECIFIED
 #include "Com_MemMap.h"
 
-/* uint8 Signal values: Request, Temp. */
+/* uint8 Signal values: Request, Level, Temp. */
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
 static uint8 Com_Signal8BitRuntimeBuff_P0[COM_MAX_SIGNAL_8BITBUFF_SIZE];

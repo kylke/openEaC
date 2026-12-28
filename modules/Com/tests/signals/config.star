@@ -14,6 +14,11 @@ receive(
     timeout_notify = "ComSignals_RequestLost",
     on_timeout = "init",
 )
+receive(
+    signal = "Level",
+    timeout_notify = "ComSignals_LevelLost",
+    on_timeout = "keep",
+)
 
 # Com main functions and the test run in TaskCom, every 10 ms.
 os(error_hook = True, shutdown_hook = True, tick_us = 1000)
