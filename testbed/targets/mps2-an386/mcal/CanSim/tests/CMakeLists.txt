@@ -7,6 +7,7 @@
 # queue, with the test (driver/) playing the OS, CanIf and the clock side.
 # door-step: the Door ECU Application, driven through its pipes by a small clock
 # side in Python (step/door.py), without the Network Simulator.
+# door-gdb: the Door under gdb, without a terminal (step/gdb.py).
 set(cansim "${EAC_TARGET_DIR}/mcal/CanSim/src")
 
 eac_add_target_test(cansim-driver
@@ -33,3 +34,8 @@ eac_add_test(NAME door-step NEEDS ${EAC_TARGET_EMULATOR_TOOL}
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/step/door.py" "$<TARGET_FILE_DIR:door>")
 # The Black-box Tests run the Door on the same pipes.
 set_tests_properties(door-step PROPERTIES TIMEOUT 60 RESOURCE_LOCK door-pipes LABELS "target;${EAC_TARGET}")
+
+eac_find_tool(EAC_GDB arm-none-eabi-gdb NEEDED_BY "the test door-gdb")
+eac_add_test(NAME door-gdb NEEDS ${EAC_TARGET_EMULATOR_TOOL} EAC_GDB
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/step/gdb.py" "$<TARGET_FILE_DIR:door>")
+set_tests_properties(door-gdb PROPERTIES TIMEOUT 60 RESOURCE_LOCK door-pipes LABELS "target;${EAC_TARGET}")

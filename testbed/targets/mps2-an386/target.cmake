@@ -13,6 +13,7 @@
 #   EAC_TARGET_EMULATOR_TOOL  the variable holding the emulator program: what tests running it NEED
 #                        (eac_add_test(), cmake/Tools.cmake)
 #   eac_target_ecu_emulator()  command line that runs an ECU Application (adr/0013)
+#   eac_target_debug_emulator()  the same command lines for a run under gdb
 #   tests/               (optional) tests of the Target's own code, added by the Test Bed
 
 set(EAC_TARGET_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -126,6 +127,20 @@ function(eac_target_ecu_emulator out pipes)
     list(TRANSFORM emulator REPLACE "^enable=on,target=native$" "enable=on,target=native,arg=step=${pipes}")
     if(NOT emulator MATCHES "arg=step=")
         message(FATAL_ERROR "eac_target_ecu_emulator(): no semihosting option in EAC_TARGET_MACHINE")
+    endif()
+    set(${out} ${emulator} PARENT_SCOPE)
+endfunction()
+
+# eac_target_debug_emulator(<out-var> <command...>): the emulator's command line for a
+# run under gdb. A stop or a step in gdb counts as idle time for a moment. With sleep=off
+# the emulator skips it, up to the next timer: often most of a 1 ms tick. With sleep=on it
+# lasts as long as on the host: usually much less, more on a busy one. The run is as
+# fast, since no program here waits idle (wfi).
+function(eac_target_debug_emulator out)
+    set(emulator ${ARGN})
+    list(TRANSFORM emulator REPLACE ",sleep=off$" ",sleep=on")
+    if(NOT emulator MATCHES ",sleep=on")
+        message(FATAL_ERROR "eac_target_debug_emulator(): no sleep=off in ${ARGN}")
     endif()
     set(${out} ${emulator} PARENT_SCOPE)
 endfunction()
