@@ -3,13 +3,13 @@
 //! its system controller and another program (tool.c). They need SIL Kit
 //! unpacked at SILKIT_DIR, a C compiler and Python; without SILKIT_DIR they pass with
 //! a note, unless SILKIT_ADAPTER_REQUIRE_ALL is set. The ECU is a script
-//! (ecu.py), and in one test openEaC's Door, when it is built.
+//! (ecu.py), and in two tests openEaC's Door, when it is built.
 
 use std::io::Read;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 const ADAPTER: &str = env!("CARGO_BIN_EXE_silkit-adapter");
@@ -26,6 +26,21 @@ fn silkit() -> Option<PathBuf> {
         missing("SIL Kit's folder is not given (set SILKIT_DIR)");
     }
     dir
+}
+
+/// The manifest of openEaC's Door, when it is built. There is one Door, with one
+/// pair of pipes: the tests take turns, each while it holds the guard.
+fn door() -> Option<(PathBuf, MutexGuard<'static, ()>)> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let testbed = Path::new(HERE).join("../testbed");
+    let built = [("build/mps2-an386", "door.ecu.json"), ("build/host-mps2-an386", "door.host.ecu.json")];
+    let found = built.iter().find(|(build, _)| testbed.join(build).join("apps/door/door.elf").exists());
+    if found.is_none() {
+        missing("openEaC's Door is not built");
+    }
+    let (_, manifest) = found?;
+    let turn = TURN.lock().unwrap_or_else(|failed| failed.into_inner());
+    Some((testbed.join("apps/door").join(manifest), turn))
 }
 
 fn until(what: &str, mut condition: impl FnMut() -> bool) {
@@ -246,17 +261,12 @@ fn many_frames_on_two_buses() {
 /// openEaC's Door and a Bcm that commands it for 0.5 s, twice.
 #[test]
 fn the_door_runs_without_netsim() {
-    let testbed = Path::new(HERE).join("../testbed");
-    let built = [("build/mps2-an386", "door.ecu.json"), ("build/host-mps2-an386", "door.host.ecu.json")];
-    let Some((_, manifest)) = built.iter().find(|(build, _)| testbed.join(build).join("apps/door/door.elf").exists())
-    else {
-        return missing("openEaC's Door is not built");
-    };
+    let Some((manifest, _turn)) = door() else { return };
     let mut runs = Vec::new();
     for run in 0..2 {
         let Some(bench) = Bench::new(&format!("door{run}")) else { return };
         let _controller = bench.controller(&["Door", "Bcm"]);
-        let mut door = bench.adapter("Door", &testbed.join("apps/door").join(manifest));
+        let mut door = bench.adapter("Door", &manifest);
         let mut bcm = bench.tool("Bcm", 1500, "200", 50);
         assert_eq!((bcm.status(), door.status()), (0, 0), "{}", door.notes());
         let printed = bcm.printed();
@@ -272,6 +282,34 @@ fn the_door_runs_without_netsim() {
         runs.push((printed, door.printed()));
     }
     assert_eq!(runs[0], runs[1]);
+}
+
+/// A program that is not ours: the CAN reader that comes with SIL Kit, with its
+/// own Steps of 5 ms, gets the Door's DoorStatus each 100 ms.
+#[test]
+fn sil_kits_can_reader_sees_the_door() {
+    let Some((manifest, _turn)) = door() else { return };
+    let Some(bench) = Bench::new("reader") else { return };
+    let _controller = bench.controller(&["Door", "CanReader"]);
+    let mut command = Command::new(bench.silkit.join("bin/SilKitDemoCanReader"));
+    command.args(["--registry-uri", &bench.uri, "--network", "CAN1", "--hex", "--fast"]);
+    let mut reader = Program::start(&bench.folder, "CanReader", &mut command);
+    let mut door = bench.adapter("Door", &manifest);
+    until("the reader gets 5 Frames", || reader.printed().matches("Receive CAN frame").count() >= 5);
+    door.signal("INT");
+    assert_eq!((door.status(), reader.status()), (0, 0), "{}", door.notes());
+
+    let (mut step_ms, mut received) = (0, Vec::new());
+    let printed = reader.printed();
+    for line in printed.lines() {
+        if let Some((_, time)) = line.split_once("Simulation step T=") {
+            step_ms = time.split_once("ms").unwrap().0.parse::<u32>().unwrap();
+        } else if let Some((_, frame)) = line.split_once("Receive CAN frame: ") {
+            assert_eq!(frame, "canId=288, data=[02 01 23 15 00 00 00 00]");
+            received.push(step_ms);
+        }
+    }
+    assert!(received.windows(2).all(|w| w[1] - w[0] == 100), "{received:?}");
 }
 
 #[test]

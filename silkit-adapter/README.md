@@ -84,6 +84,6 @@ In `silkit-adapter/`:
 SILKIT_DIR=~/SilKit cargo test
 ```
 
-The tests run the adapter on the real SIL Kit, with a small C program as the other tool (`cc` and Python are needed). Without `SILKIT_DIR` they are skipped, as is the one with the Door when it is not built. `SILKIT_ADAPTER_REQUIRE_ALL=1` makes a skipped test fail, as in CI (`.github/workflows/silkit-adapter.yml`).
+The tests run the adapter on the real SIL Kit, with a small C program as the other tool (`cc` and Python are needed), and in one test with SIL Kit's own `SilKitDemoCanReader`. Without `SILKIT_DIR` they are skipped, as are the two with the Door when it is not built. `SILKIT_ADAPTER_REQUIRE_ALL=1` makes a skipped test fail, as in CI (`.github/workflows/silkit-adapter.yml`).
 
 `api.rs` began as a copy of netsim's: a fix in one may be needed in the other.
