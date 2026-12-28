@@ -1,117 +1,31 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """door-step: the Door ECU Application in Simulation time (spec/step-protocol.md),
-driven by this small clock side, which also plays the Bcm. It uses no Network
+driven by a small clock side (tools/clock_side.py), which also plays the Bcm. It uses no Network
 Simulator: the protocol needs none (adr/0013).
     door.py <build>/apps/door"""
 import ctypes
-import itertools
 import os
 import pathlib
 import select
 import signal
-import struct
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 
-HELLO, FRAME, HELLO_REQUEST, RUN, DONE = range(5)
-MS = 1_000_000  # ns
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[7] / "tools"))
+from clock_side import MS, ClockSide, can_frame, encode, hello_request, run_until  # noqa: E402
+
 # How late a Step may end (the Target's mcal/README.md).
 LATE_MAX_NS = 60_000
 PR_SET_PDEATHSIG = 1
-TOKENS = itertools.count(0xC0DE0001)
 APP = pathlib.Path(sys.argv.pop(1)).resolve()
 
 
-def encode(record):
-    out, code = bytearray(1), 0
-    for byte in record:
-        if byte == 0:
-            out[code] = len(out) - code
-            code = len(out)
-        out.append(byte)
-    out[code] = len(out) - code
-    return bytes(out) + b"\0"
-
-
-def decode(run):
-    out, at = bytearray(), 0
-    while at < len(run):
-        code = run[at]
-        out += run[at + 1 : at + code]
-        at += code
-        if at < len(run):
-            out.append(0)
-    return bytes(out)
-
-
-def run_until(until_ns):
-    return encode(struct.pack("<BQ", RUN, until_ns))
-
-
-def hello_request(token):
-    return encode(struct.pack("<BI", HELLO_REQUEST, token))
-
-
 def bcm_command(lock_request, controller=0):
-    data = bytes([lock_request, 0, 0, 0])
-    return encode(struct.pack("<BBBIBBI", FRAME, controller, 1, 0x200, 0, len(data), 0) + data)
-
-
-class ClockSide:
-    """The two pipes, and the records that come out of the ECU."""
-
-    def __init__(self):
-        self.reader = open(f"{APP}/door.step.out", "rb", buffering=0)
-        self.writer = open(f"{APP}/door.step.in", "wb", buffering=0)
-        self.pending = b""
-
-    def close(self):
-        self.reader.close()
-        self.writer.close()
-
-    def bytes_until_zero(self):
-        while b"\0" not in self.pending:
-            data = self.reader.read(4096)
-            if not data:
-                raise EOFError("the emulator ended")
-            self.pending += data
-        run, self.pending = self.pending.split(b"\0", 1)
-        return run
-
-    def record(self):
-        while not (run := self.bytes_until_zero()):
-            pass
-        return decode(run)
-
-    def hello(self):
-        record = self.record()
-        assert record[0] == HELLO and len(record) == 18 and record[14:] == bytes(4), record
-        return struct.unpack("<BIQ", record[1:14])
-
-    def step(self, until_ns, frames=b""):
-        """One Step: the frames of the ECU, as (time_us, can_id, data), and when it stopped."""
-        self.writer.write(frames + run_until(until_ns))
-        return self.finish()
-
-    def finish(self):
-        sent = []
-        while (record := self.record())[0] != DONE:
-            kind, controller, inner, can_id, flags, length, time_us = struct.unpack("<BBBIBBI", record[:13])
-            assert (kind, controller, inner, flags, length) == (FRAME, 0, 1, 0, len(record) - 13), record
-            sent.append((time_us, can_id, record[13:].hex()))
-        return sent, struct.unpack("<Q", record[1:])[0]
-
-    def take_over(self):
-        token = next(TOKENS)
-        self.writer.write(hello_request(token))
-        # First the rest of what an earlier clock side left.
-        while (record := self.record())[:1] + record[14:] != struct.pack("<BI", HELLO, token):
-            pass
-        return struct.unpack("<BIQ", record[1:14])
+    return can_frame(0x200, bytes([lock_request, 0, 0, 0]), controller)
 
 
 def die_with_the_test():
@@ -130,7 +44,7 @@ class Door:
             preexec_fn=die_with_the_test,
         )
         self.wait_for_the_hello()
-        self.clock = ClockSide()
+        self.clock = ClockSide(APP)
 
     def wait_for_the_hello(self):
         """Opening a pipe that no ECU opened would wait for ever."""
@@ -218,7 +132,7 @@ class StepTest(unittest.TestCase):
         second.clock.writer.write(bcm_command(2) + run_until(601 * MS))
         second.clock.close()
         time.sleep(0.05)
-        second.clock = ClockSide()
+        second.clock = ClockSide(APP)
         version, controllers, stopped = second.clock.take_over()
         self.assertEqual((version, controllers, stopped >= 601 * MS), (1, 1, True))
         # The ECU spent a few instructions on the hello request (spec section 2): the
@@ -280,7 +194,7 @@ class StepTest(unittest.TestCase):
             # ends without reading an answer, perhaps in the middle of a Step
             door.clock.writer.write(hello_request(1) + left)
             door.clock.close()
-            door.clock = ClockSide()
+            door.clock = ClockSide(APP)
             _, _, stopped = door.clock.take_over()
             if left:
                 self.assertGreaterEqual(stopped, 50 * MS)

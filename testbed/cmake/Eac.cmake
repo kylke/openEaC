@@ -77,7 +77,7 @@ endfunction()
 # Builds <name>.elf for the current Target, plus:
 #   run-<name>    run it in the emulator (console on the terminal)
 #   <name>-debug  script next to the ELF: start the emulator paused and attach gdb, on
-#                 TCP port 1234 (EAC_GDB_PORT to choose another)
+#                 TCP port 1234 (EAC_GDB_PORT to choose another); arguments go to gdb
 #   <name>-run    (ECU Application) script next to the ELF: run it in the emulator,
 #                 console on stdout; what the Network Simulator and the Black-box
 #                 Tests start. It creates the pipes if missing, and refuses a second
@@ -169,6 +169,8 @@ function(eac_add_application name)
         string(CONFIGURE "${open_step_pipes}" open_step_pipes @ONLY)
         eac_script("${name}-run" app-run.sh.in)
     endif()
+    eac_target_debug_emulator(debug_emulator ${emulator})
+    eac_shell_join(debug_emulator_cmd ${debug_emulator})
     eac_script("${name}-debug" app-debug.sh.in)
 
     if(ARG_MODULE_TEST)
