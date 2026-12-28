@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Every test on every pull request and push to main, in the dev container: the
+# Every test on every pull request, push to main and week, in the dev container: the
 # reference run (adr/0011), with the command of the README. tools/dev builds the
 # image each time, so the run also shows that the Containerfile still builds.
 name: Tests
@@ -8,13 +8,18 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Every week too: the dev image takes Fedora's current packages, so it can break
+  # without a change here.
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# A pull request's new push replaces its running tests; on main, every commit is tested.
+# A pull request's new push replaces its running tests; any other run is left to finish.
 concurrency:
-  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:

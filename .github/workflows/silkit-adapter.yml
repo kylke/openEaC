@@ -7,12 +7,16 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Every week too, as tests.yml: the runner and the dev image change without us.
+  schedule:
+    - cron: "47 4 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: silkit-adapter-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: silkit-adapter-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
