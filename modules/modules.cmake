@@ -5,7 +5,8 @@
 #
 # A Module with a Module Generator (generator/module.star) is configured: it is
 # built once per Application, together with that Application's
-# generated/config/<Name>/. A Module without one is built once and shared.
+# generated/config/<Name>/, and so is a Module that depends on one (E2E on Crc).
+# Any other Module is built once and shared.
 #
 # The project must provide, before building any Application:
 #   eac::target_platform  Platform_Types.h for the Target's CPU (used by Common)
@@ -101,10 +102,33 @@ function(eac_module name)
     set_property(GLOBAL PROPERTY EAC_MODULE_${name}_USES "${uses}")
     if(EXISTS "${dir}/generator/module.star")
         set_property(GLOBAL PROPERTY EAC_MODULE_${name}_CONFIGURED TRUE)
+    endif()
+    _eac_module_per_application(per_application ${name})
+    if(per_application)
+        set_property(GLOBAL PROPERTY EAC_MODULE_${name}_PER_APPLICATION TRUE)
     else()
         # Shared: create it now, so the project can link it (e.g. Common from the Target).
         _eac_module_build(eac_module_${name} ${name} "" "")
     endif()
+endfunction()
+
+# _eac_module_per_application(<out-var> <name>): TRUE for a configured Module and for
+# one that depends on such a Module. Read from the files: its depends may not be
+# declared yet.
+function(_eac_module_per_application out name)
+    set(${out} FALSE PARENT_SCOPE)
+    if(EXISTS "${EAC_MODULES_DIR}/${name}/generator/module.star")
+        set(${out} TRUE PARENT_SCOPE)
+        return()
+    endif()
+    eac_module_toml_list(depends "${EAC_MODULES_DIR}/${name}/module.toml" depends)
+    foreach(dep IN LISTS depends)
+        _eac_module_per_application(dep_per_application ${dep})
+        if(dep_per_application)
+            set(${out} TRUE PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
 endfunction()
 
 # eac_module_closure(<out-var> <Name...>): the Modules and everything they depend on, sorted.
@@ -139,12 +163,12 @@ function(eac_module_stands_in out app name)
     endif()
 endfunction()
 
-# Library of Module <name> for <app>: its own for a configured Module, else the shared
-# one. A Module the Application stands in for is its headers and Config headers only.
+# Library of Module <name> for <app>: its own for a Module built per Application, else
+# the shared one. A Module the Application stands in for is its headers and Config headers only.
 function(_eac_module_library out app name config_dir)
-    get_property(configured GLOBAL PROPERTY EAC_MODULE_${name}_CONFIGURED)
+    get_property(per_application GLOBAL PROPERTY EAC_MODULE_${name}_PER_APPLICATION)
     eac_module_stands_in(stood_in ${app} ${name})
-    if(NOT configured AND NOT stood_in)
+    if(NOT per_application AND NOT stood_in)
         set(${out} eac_module_${name} PARENT_SCOPE)
         return()
     endif()
@@ -154,8 +178,8 @@ function(_eac_module_library out app name config_dir)
     endif()
 endfunction()
 
-# Creates library <lib> of Module <name>; with <app> and <config-dir> for a configured
-# Module. A shared Module may only depend on shared Modules (linked by name).
+# Creates library <lib> of Module <name>; with <app> and <config-dir> for one built
+# per Application. A shared Module depends on shared Modules only (linked by name).
 function(_eac_module_build lib name app config_dir)
     get_property(configured GLOBAL PROPERTY EAC_MODULE_${name}_CONFIGURED)
     get_property(dir GLOBAL PROPERTY EAC_MODULE_${name}_DIR)
@@ -169,7 +193,6 @@ function(_eac_module_build lib name app config_dir)
     endif()
     if(stood_in)
         # The Application defines the functions: no Module or Config sources.
-        set(configured TRUE)
         set(sources "")
         list(APPEND includes "${config_dir}/${name}")
     elseif(configured)
@@ -187,12 +210,9 @@ function(_eac_module_build lib name app config_dir)
     endif()
 
     if(sources)
-        if(configured)
-            add_library(${lib} STATIC ${sources})
-        else()
-            # Shared Modules are built only when an Application uses them.
-            add_library(${lib} STATIC EXCLUDE_FROM_ALL ${sources})
-        endif()
+        # Shared Modules too are in every build, used by an Application or not: an
+        # Upstream update that no longer compiles fails it.
+        add_library(${lib} STATIC ${sources})
         set(scope PUBLIC)
         target_compile_options(${lib} PRIVATE ${EAC_MODULE_UPSTREAM_OPTIONS})
     else()
@@ -206,7 +226,7 @@ function(_eac_module_build lib name app config_dir)
     target_include_directories(${lib} ${scope} ${includes})
     target_link_libraries(${lib} ${scope} ${link})
     foreach(dep IN LISTS depends)
-        if(configured)
+        if(app)
             _eac_module_library(dep_lib ${app} ${dep} "${config_dir}")
         else()
             set(dep_lib eac_module_${dep})

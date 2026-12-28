@@ -4,7 +4,7 @@ EasyXMen's CRC Library (`impl/BSWCode/Libraries/Crc`, AUTOSAR 4.9) with the Upst
 
 - Config Source built-ins: none yet. The Module Generator reads no Domain (see below).
 - Depends on Common. The project provides `Crc_MemMap.h` through `eac::integration`.
-- Not a Library Module although AUTOSAR calls it a library: its Config chooses the routines, so it is built per Application. E2E depends on it, so E2E must be built per Application too before an Application can use it (a shared Module only depends on shared Modules).
+- Not a Library Module although AUTOSAR calls it a library: its Config chooses the routines, so it is built per Application. E2E depends on it, so E2E is built per Application too.
 
 ## AUTOSAR features (adr/0006)
 

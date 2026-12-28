@@ -17,7 +17,7 @@ The rules that hold for every change:
 ### 0. Decide before writing code
 
 - **Which Module, and why now?** Prefer the next one an ECU Application needs, and add Modules in dependency order. A Module nothing uses can only be tested by its Module Test.
-- **Library Module or configured Module?** A Library Module (Bfx, E2E, IStdLib) has no Config. It is built once and shared, and has no `generator/`. A configured Module has a Module Generator and is built once per Application. A library with a Config is a configured Module too (Crc: its Config chooses the routines).
+- **Library Module or configured Module?** A Library Module (Bfx, E2E, IStdLib) has no Config and no `generator/`. It is built once and shared, or once per Application when it depends on a configured Module (E2E on Crc). A configured Module has a Module Generator and is built once per Application. A library with a Config is a configured Module too (Crc: its Config chooses the routines).
 - **Which Domain owns its Config Source?** Most Modules read an existing Domain:
   - `development` for Det-like reporting.
   - `communication` for the COM stack.
