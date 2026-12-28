@@ -34,3 +34,10 @@ jobs:
       - name: Build everything and run every test
         working-directory: testbed
         run: ../tools/dev cmake --workflow --preset mps2-an386
+
+      # In the tests' cargo build tree, after them: a Clippy finding hides no test result.
+      - name: Clippy (Config Generator, Black-box Tests)
+        run: |
+          for crate in generator testbed/blackbox; do
+            tools/dev cargo clippy --locked --all-targets --manifest-path "$crate/Cargo.toml" -- -D warnings
+          done

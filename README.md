@@ -87,6 +87,7 @@ best effort: only a run in the container counts as the reference
 | CMake, Ninja, Python | CMake 3.25+, Python 3.11+ | building (required) |
 | Rust (`cargo`) | 1.95+ | building (required): the Config Generator and the Black-box Tests |
 | `qemu-system-arm` (Fedora: `qemu-system-arm-core`) | `QEMU_VERSION` | the tests that run on the Target |
+| `rustfmt` | the one of the Rust above | the tests `generator-formatted` and `blackbox-formatted` |
 | `clang-format` | exactly `CLANG_FORMAT_VERSION`: `pip install clang-format==<version>` | the test `c-formatted` |
 
 ```
