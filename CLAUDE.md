@@ -37,7 +37,7 @@ cd testbed
 ../tools/dev python3 ../tools/gather-upstream <Module>                    # refresh a Module's Upstream copies
 ```
 
-GitHub runs the first of these commands on every pull request and on `main`, then Clippy, which no ctest test runs, on both Rust projects: `tools/dev cargo clippy --locked --all-targets --manifest-path generator/Cargo.toml -- -D warnings`, and the same for `testbed/blackbox/` (`.github/workflows/tests.yml`).
+GitHub runs the first of these commands on every pull request, on `main` and every week (the dev image takes Fedora's current packages), then Clippy, which no ctest test runs, on both Rust projects: `tools/dev cargo clippy --locked --all-targets --manifest-path generator/Cargo.toml -- -D warnings`, and the same for `testbed/blackbox/` (`.github/workflows/tests.yml`).
 
 The **SIL Kit Adapter** (`silkit-adapter/`) is apart from the CMake project and the dev container: `SILKIT_DIR=<SIL Kit 5> cargo test` in its folder, on the host, with a CI job of its own (`.github/workflows/silkit-adapter.yml`). Nothing else here depends on it, and it uses nothing of netsim; its tests check it against the test vectors of `spec/step-protocol.md`. Format it with `cargo fmt`.
 
