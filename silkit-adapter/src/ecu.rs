@@ -24,6 +24,9 @@ const O_NONBLOCK: i32 = 0o4000;
 const SIGTERM: i32 = 15;
 /// From SIGTERM to SIGKILL.
 const STOP_GRACE: Duration = Duration::from_secs(10);
+/// Until SIGTERM is sent again: a container that is still starting loses it.
+/// Then twice as long each time: a shell that cleans up begins again with each.
+const TERM_AGAIN: Duration = Duration::from_millis(500);
 /// How long an ECU that closed its pipes has to say its exit status.
 const EXIT_GRACE: Duration = Duration::from_secs(2);
 const RETRY: Duration = Duration::from_millis(5);
@@ -168,18 +171,21 @@ impl Ecu {
         "the ECU closed its pipes".into()
     }
 
-    /// SIGTERM, then SIGKILL after 10 s.
+    /// SIGTERM, a few times if it goes on, then SIGKILL after 10 s.
     pub fn stop(&mut self) {
-        let deadline = Instant::now() + STOP_GRACE;
+        let begin = Instant::now();
+        let (deadline, mut term) = (begin + STOP_GRACE, begin);
         while self.ended().is_none() {
             if Instant::now() > deadline {
                 let _ = self.child.kill();
                 let _ = self.child.wait();
                 return;
             }
-            // Again each time: a container that is still starting loses the signal.
-            // SAFETY: kill(2) takes plain integers. The child is not reaped yet, so the id is its own.
-            unsafe { kill(self.child.id() as i32, SIGTERM) };
+            if Instant::now() >= term {
+                // SAFETY: kill(2) takes plain integers. The child is not reaped yet, so the id is its own.
+                unsafe { kill(self.child.id() as i32, SIGTERM) };
+                term += TERM_AGAIN.max(term - begin);
+            }
             // An emulator that stands still at its pipe sees the signal only
             // when something comes.
             let _ = OpenOptions::new()
