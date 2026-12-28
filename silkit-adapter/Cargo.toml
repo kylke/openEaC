@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The SIL Kit Adapter (adr/0014): a program of its own, which will move to its
+# own repository. Nothing else here depends on it, and it depends on nothing
+# here but spec/step-protocol.md, which its tests read.
+[package]
+name = "silkit-adapter"
+description = "Joins one openEaC ECU Application to SIL Kit's buses and clock"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+publish = false
+license = "Apache-2.0"
+
+[workspace]
+
+[dependencies]
+# Loads the user's libSilKit.so at run time: the adapter never links it.
+libloading = "=0.9.1"
+# ECU Manifests.
+serde_json = "=1.0.157"

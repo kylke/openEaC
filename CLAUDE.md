@@ -10,6 +10,7 @@ domains/     Config Source built-ins and the Rules between declared objects (Sta
 modules/     one folder per Module, with its Module Tests; modules.cmake declares them all (module_toml.cmake reads their depends and uses); generator_tests.star is shared by the Module Generators' tests
 testbed/     Test Bed: the CMake project, ECU Applications, Targets, Module Test Library, Black-box Tests
 spec/        the protocol with tools outside this repository (step protocol)
+silkit-adapter/  the SIL Kit Adapter (Rust, adr/0014): a Clock Side of its own, which will move to its own repository
 tools/       dev container, tools/dev, tools/gather-upstream, tools/check-deliveries, tools/check-format, netsim/ (submodule)
 XMen/ docs/  Upstream submodules: only read by tools/gather-upstream
 ```
@@ -37,6 +38,8 @@ cd testbed
 ```
 
 GitHub runs the first of these commands on every pull request and on `main` (`.github/workflows/tests.yml`).
+
+The **SIL Kit Adapter** (`silkit-adapter/`) is apart from the CMake project and the dev container: `SILKIT_DIR=<SIL Kit 5> cargo test` in its folder, on the host, with a CI job of its own (`.github/workflows/silkit-adapter.yml`). Nothing else here depends on it, and it uses nothing of netsim; its tests check it against the test vectors of `spec/step-protocol.md`. Format it with `cargo fmt`.
 
 A **Host Run** (`adr/0011`) uses the tools installed on the host instead, without `tools/dev`: the presets `host-mps2-an386`, `host-module-tests` and `host-blackbox` (`cmake --workflow --preset host-mps2-an386`), building into `testbed/build/host-mps2-an386` and the Config Generator into `build/host-generator` at the repository's root. It is best effort, never the reference: a missing build tool stops the configure, a missing test tool skips the tests that need it, each version that differs from the Containerfile's ARGs is a warning, and `c-formatted` is skipped on another clang-format version (it is pinned exactly: `CLANG_FORMAT_VERSION`, installed with pip in the container and on a host; `tools/check-format` refuses another). Tools tests run are found with `eac_find_tool` and tests that need them added with `eac_add_test(NEEDS ...)` (`testbed/cmake/Tools.cmake`), so a Host Run skips them.
 

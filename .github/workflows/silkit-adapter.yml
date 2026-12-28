@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# The SIL Kit Adapter (silkit-adapter/, adr/0014), with the real SIL Kit and the
+# Door. Apart from the other tests: it will move to its own repository.
+name: SIL Kit Adapter
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: silkit-adapter-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  silkit-adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out openEaC with its submodules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install Rust 1.95.0
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy
+          rustup default 1.95.0
+
+      - name: Format and Clippy
+        working-directory: silkit-adapter
+        run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
+
+      # Vector's release, at a fixed version and checksum.
+      - name: Get SIL Kit
+        run: |
+          name=SilKit-5.0.9-ubuntu-22.04-x86_64-gcc
+          curl -fsSL -o silkit.zip "https://github.com/vectorgrp/sil-kit/releases/download/v5.0.9/$name.zip"
+          echo "aaaa84c3d82cb93e06ab77c0c55d5a0e1fd1bd21c3ea34eb76d200f82b70ea42  silkit.zip" | sha256sum -c
+          unzip -q silkit.zip
+          echo "SILKIT_DIR=$PWD/$name/SilKit" >> "$GITHUB_ENV"
+
+      - name: Build the Door
+        working-directory: testbed
+        run: ../tools/dev sh -c "cmake --preset mps2-an386 && cmake --build --preset mps2-an386 --target door"
+
+      - name: Test
+        working-directory: silkit-adapter
+        env:
+          SILKIT_ADAPTER_REQUIRE_ALL: "1"
+        run: cargo test --locked
