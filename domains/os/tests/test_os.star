@@ -73,6 +73,10 @@ def test_names_are_c_identifiers():
     task(name = "A", priority = 1, events = ["Ev-1"])
     assert_fails(validate, "name `Ev-1` is not a C identifier")
 
+def test_names_are_not_c_keywords():
+    task(name = "A", priority = 1, events = ["default"])
+    assert_fails(validate, "name `default` is a C keyword")
+
 def test_tick_must_be_positive():
     os(tick_us = 0)
     assert_fails(validate, "tick_us must be positive, got 0")

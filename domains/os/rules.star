@@ -36,10 +36,21 @@ def _names(objects):
                 events.append(e)
     return names
 
+# The words C keeps for itself, with GCC's: no name can be one of them.
+C_KEYWORDS = [
+    "asm", "auto", "break", "case", "char", "const", "continue", "default", "do",
+    "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int",
+    "long", "register", "restrict", "return", "short", "signed", "sizeof", "static",
+    "struct", "switch", "typedef", "typeof", "union", "unsigned", "void", "volatile",
+    "while",
+]
+
 def _names_c_identifiers(objects):
     for name, obj in _names(objects):
         if not is_c_identifier(name):
             error(obj, "name `%s` is not a C identifier" % name)
+        elif name in C_KEYWORDS:
+            error(obj, "name `%s` is a C keyword" % name)
 
 rule(name = "names-c-identifiers", reads = ["task", "alarm"], check = _names_c_identifiers)
 
