@@ -21,7 +21,7 @@ One Upstream OS or BSW module (Os, Det, Com…) packaged in this project as a si
 _Avoid_: component, package, plugin, BSW (when the folder is meant)
 
 **Library Module**:
-A Module without a Module Generator (a library such as Bfx, or shared headers such as Common): it needs no Config, so one build serves every Application.
+A Module without a Module Generator (a library such as Bfx, or shared headers such as Common): it needs no Config of its own, so one build serves every Application, unless it depends on a Module that has one (E2E on Crc).
 _Avoid_: lib, utility module
 
 **Feature Table**:
