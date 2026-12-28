@@ -92,6 +92,16 @@ eac_add_test(NAME c-formatted NEEDS EAC_CLANG_FORMAT
     COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/../tools/check-format")
 set_tests_properties(c-formatted PROPERTIES LABELS "style")
 
+# Project Rust files are formatted by cargo fmt, each with its folder's rustfmt.toml.
+# Clippy is a step of its own in CI (.github/workflows/tests.yml): it compiles every crate again.
+eac_find_tool(EAC_RUSTFMT rustfmt NEEDED_BY "generator-formatted, blackbox-formatted")
+foreach(crate IN ITEMS generator testbed/blackbox)
+    cmake_path(GET crate FILENAME name)
+    eac_add_test(NAME ${name}-formatted NEEDS EAC_RUSTFMT
+        COMMAND "${EAC_CARGO}" fmt --check --manifest-path "${PROJECT_SOURCE_DIR}/../${crate}/Cargo.toml")
+    set_tests_properties(${name}-formatted PROPERTIES LABELS "style")
+endforeach()
+
 # Black-box Tests of the ECU Applications (adr/0008).
 add_subdirectory(blackbox)
 
