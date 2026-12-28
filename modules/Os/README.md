@@ -36,7 +36,7 @@ Against AUTOSAR R25-11 `AUTOSAR_CP_SWS_OS`, chapter 10: how each configuration c
 | `OsOS/OsHooks`: `OsStartupHook`, `OsShutdownHook`, `OsErrorHook`, `OsPreTaskHook`, `OsPostTaskHook` | declared | `os(startup_hook, shutdown_hook, error_hook, pretask_hook, posttask_hook)` |
 | `OsOS/OsHooks/OsProtectionHook` | not supported yet | needs scalability class 2 or more |
 | `OsOS/OsStatus` | derived | `EXTENDED` (every service checks its arguments) |
-| `OsOS/OsUseGetServiceId`, `OsUseParameterAccess` | derived | on, so an error hook can tell which service failed and with which arguments |
+| `OsOS/OsUseGetServiceId`, `OsUseParameterAccess` | derived | on. An error hook tells which service failed with Upstream's `Os_GetDetailedError()` (`Os_Adapt.h`); Upstream has neither `OSErrorGetServiceId()` nor the `OSError_<service>_<parameter>()` macros |
 | `OsOS/OsUseResScheduler` | not supported yet | no resources |
 | `OsOS/OsStackMonitoring` | not supported yet | off |
 | `OsOS/OsNumberOfCores`, `OsSpinlock` | not supported yet | one core |
@@ -52,6 +52,8 @@ In `tests/` (adr/0010), run on each Target since they exercise its Port and MCU 
 
 - `full/` (`os-full`): preemption, an alarm activating a task, an event, an event named like a parameter of the kernel (`Tick`), the startup, error, shutdown, pre-task and post-task hooks.
 - `minimal/` (`os-minimal`): the smallest Config (one autostart task, nothing else) builds and starts.
+- `priorities/` (`os-priorities`): tasks at priorities 1, 40, 100 and 254 preempt each other in order (the ready queue's bit map has a word per 32 priorities), and an alarm sets an event.
+- `errors/` (`os-errors`): the errors the services for tasks, events, alarms and counters return for wrong arguments or in the wrong state, with the status and service the error hook is given, and for services a hook must not call. Not tested: a service called from an ISR (applications have none yet), and `NULL_PTR` given to `GetElapsedValue()` or `GetCounterValue()`, which Upstream does not check in this Config.
 
 ## Config Contract notes
 
