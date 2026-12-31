@@ -33,7 +33,7 @@ static uint32 Door_Cycle = 0u;
 
 static void Door_Write(const char* text, uint32 value)
 {
-    char  digits[11];
+    char  digits[8];
     uint8 n = 0u;
     do
     {
@@ -65,10 +65,17 @@ void Door_LockRequestReceived(void)
     uint8 request = 0u;
     (void)Com_ReceiveSignal(ComConf_ComSignal_LockRequest, &request);
     Door_Write("LockRequest ", request);
-    if ((request == DOOR_LOCK_REQ_LOCK) || (request == DOOR_LOCK_REQ_UNLOCK))
+    boolean locked = FALSE;
+    switch (request)
     {
-        boolean locked = (request == DOOR_LOCK_REQ_LOCK) ? TRUE : FALSE;
+    case DOOR_LOCK_REQ_LOCK:
+        locked = TRUE;
+    case DOOR_LOCK_REQ_UNLOCK:
+        locked = FALSE;
         (void)Com_SendSignal(ComConf_ComSignal_DoorLocked, &locked);
+        break;
+    default:
+        break;
     }
 }
 
